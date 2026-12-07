@@ -40,3 +40,7 @@ kubeconfig*
 *.iso
 *.vmdk
 *.vmx
+deploy/hybrid-yc/ansible/inventory.ini
+deploy/hybrid-yc/ansible/group_vars/all.yml
+deploy/hybrid-yc/laptop/*.conf
+!deploy/hybrid-yc/laptop/*.conf.example

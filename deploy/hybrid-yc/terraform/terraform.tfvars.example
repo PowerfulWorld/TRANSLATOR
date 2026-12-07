@@ -1,0 +1,18 @@
+yc_cloud_id    = "b1g_REPLACE_WITH_CLOUD_ID"
+yc_folder_id   = "b1g_REPLACE_WITH_FOLDER_ID"
+yc_zone        = "ru-central1-a"
+
+domain_name    = "example-devops.ru"
+edge_subdomain = "demo"
+manage_dns     = true
+
+# Узнать свой IP: (Invoke-RestMethod https://api.ipify.org) + "/32"
+admin_cidr     = "203.0.113.10/32"
+ssh_user       = "opsadmin"
+ssh_public_key = "ssh-ed25519 AAAA_REPLACE_WITH_YOUR_PUBLIC_KEY opsadmin@workstation"
+
+vm_cores         = 2
+vm_core_fraction = 20
+vm_memory_gb     = 2
+vm_disk_gb       = 20
+vm_preemptible   = false

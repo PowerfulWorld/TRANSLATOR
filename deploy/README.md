@@ -24,6 +24,7 @@
 - [`gitlab/`](gitlab/) — `.gitlab-ci.yml` (DevOps + MLOps пайплайн) и инструкция по раннерам/переменным.
 - [`mlops/`](mlops/) — реестр моделей (`models_registry.yaml`), автоматический MLOps Quality Gate (`eval_gate.py`) и алерты Prometheus/Grafana.
 - [`pilot/`](pilot/README.md) — **пилотный прототип** будущей продакшен-платформы на **VMware Workstation** (5 ВМ Ubuntu 26.04.1 LTS, `mgmt-01`, `kubeadm` v1.36, `Calico`, `Istio`, `GitLab`, `ArgoCD`, `OTel/Jaeger/Loki`).
+- [`hybrid-yc/`](hybrid-yc/README.md) — **гибридный периметр в Yandex Cloud** (Terraform VPC/DNS/VM + Ansible WireGuard + Nginx + Let's Encrypt TLS + graceful fallback при выключенном локальном GPU/K8s-узле).
 
 ## Быстрый старт (порядок внедрения)
 

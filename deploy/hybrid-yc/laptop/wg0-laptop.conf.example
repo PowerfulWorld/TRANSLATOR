@@ -1,0 +1,18 @@
+# Скопируйте в wg0.conf на ноутбуке/рабочей станции (или импортируйте в WireGuard for Windows).
+# Сгенерировать пару ключей для ноутбука:
+#   Linux/WSL: wg genkey | tee laptop_private.key | wg pubkey > laptop_public.key
+#   Windows:   в клиенте WireGuard при создании пустого туннеля ключи генерируются автоматически.
+
+[Interface]
+PrivateKey = REPLACE_WITH_LAPTOP_WG_PRIVATE_KEY
+Address = 10.100.0.2/32
+
+[Peer]
+PublicKey = REPLACE_WITH_YANDEX_EDGE_SERVER_PUBLIC_KEY
+Endpoint = REPLACE_WITH_YC_STATIC_IP:51820
+
+# Split-tunnel: через Yandex Cloud идёт ТОЛЬКО трафик гибридной сети (обычный интернет остаётся локальным)
+AllowedIPs = 10.100.0.1/32
+
+# Критично для работы за домашним NAT/Wi-Fi: держит UDP-сессию открытой каждые 25 сек
+PersistentKeepalive = 25

@@ -1,0 +1,9 @@
+[Interface]
+Address = {{ wg_server_cidr }}
+ListenPort = {{ wg_port }}
+PrivateKey = {{ wg_server_private_key }}
+
+# Локальный Kubernetes / GPU-узел (подключается поверх NAT без проброса домашних портов)
+[Peer]
+PublicKey = {{ wg_laptop_public_key }}
+AllowedIPs = {{ wg_laptop_ip }}/32

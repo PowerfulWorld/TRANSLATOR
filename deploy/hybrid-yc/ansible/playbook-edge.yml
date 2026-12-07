@@ -1,0 +1,162 @@
+---
+- name: Configure Hybrid Edge VM in Yandex Cloud (UFW, Fail2ban, WireGuard, Nginx, Certbot)
+  hosts: hybrid_edge
+  become: true
+  pre_tasks:
+    - name: Verify required group_vars/all.yml variables are filled in
+      ansible.builtin.assert:
+        that:
+          - edge_domain is defined and edge_domain | length > 0
+          - wg_laptop_public_key is defined and not (wg_laptop_public_key is search('^REPLACE_WITH'))
+        fail_msg: "Создайте group_vars/all.yml из group_vars/all.yml.example и впишите edge_domain и реальный wg_laptop_public_key с ноутбука."
+
+  tasks:
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - wireguard
+          - nginx
+          - certbot
+          - python3-certbot-nginx
+          - ufw
+          - fail2ban
+          - curl
+        state: present
+        update_cache: true
+
+    - name: Configure UFW firewall defaults and allowed ports
+      community.general.ufw:
+        rule: "{{ item.rule }}"
+        port: "{{ item.port | default(omit) }}"
+        proto: "{{ item.proto | default(omit) }}"
+        direction: "{{ item.direction | default(omit) }}"
+        policy: "{{ item.policy | default(omit) }}"
+      loop:
+        - { rule: "allow", port: "22", proto: "tcp" }
+        - { rule: "allow", port: "80", proto: "tcp" }
+        - { rule: "allow", port: "443", proto: "tcp" }
+        - { rule: "allow", port: "{{ wg_port }}", proto: "udp" }
+
+    - name: Enable UFW with default deny incoming
+      community.general.ufw:
+        state: enabled
+        default: deny
+        direction: incoming
+
+    - name: Ensure fail2ban is enabled and started
+      ansible.builtin.systemd:
+        name: fail2ban
+        enabled: true
+        state: started
+
+    - name: Ensure WireGuard server private key exists
+      ansible.builtin.shell: |
+        umask 077
+        wg genkey | tee /etc/wireguard/server_private.key | wg pubkey > /etc/wireguard/server_public.key
+      args:
+        creates: /etc/wireguard/server_private.key
+
+    - name: Read WireGuard server private key
+      ansible.builtin.slurp:
+        src: /etc/wireguard/server_private.key
+      register: wg_priv_raw
+      no_log: true
+
+    - name: Read WireGuard server public key
+      ansible.builtin.slurp:
+        src: /etc/wireguard/server_public.key
+      register: wg_pub_raw
+
+    - name: Render /etc/wireguard/wg0.conf
+      ansible.builtin.template:
+        src: templates/wg0.conf.j2
+        dest: /etc/wireguard/wg0.conf
+        mode: "0600"
+      vars:
+        wg_server_private_key: "{{ wg_priv_raw.content | b64decode | trim }}"
+      notify: Restart wg-quick
+
+    - name: Enable and start wg-quick@wg0
+      ansible.builtin.systemd:
+        name: wg-quick@wg0
+        enabled: true
+        state: started
+
+    - name: Create fallback static site directory
+      ansible.builtin.file:
+        path: /var/www/hybrid-fallback
+        state: directory
+        mode: "0755"
+
+    - name: Deploy graceful fallback page when laptop K8s is offline
+      ansible.builtin.copy:
+        dest: /var/www/hybrid-fallback/index.html
+        src: files/fallback.html
+        mode: "0644"
+
+    - name: Configure Nginx rate-limiting zones
+      ansible.builtin.template:
+        src: templates/edge-limits.conf.j2
+        dest: /etc/nginx/conf.d/edge-limits.conf
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Remove default Nginx site if present
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload nginx
+
+    - name: Deploy Nginx virtual host for {{ edge_domain }}
+      ansible.builtin.template:
+        src: templates/nginx-edge.conf.j2
+        dest: "/etc/nginx/sites-available/{{ edge_domain }}.conf"
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Enable Nginx virtual host
+      ansible.builtin.file:
+        src: "/etc/nginx/sites-available/{{ edge_domain }}.conf"
+        dest: "/etc/nginx/sites-enabled/{{ edge_domain }}.conf"
+        state: link
+      notify: Reload nginx
+
+    - name: Validate and start Nginx
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Ensure Nginx is running
+      ansible.builtin.systemd:
+        name: nginx
+        enabled: true
+        state: started
+
+    - name: Flush handlers before Certbot TLS issuance
+      ansible.builtin.meta: flush_handlers
+
+    - name: Obtain Let's Encrypt TLS certificate via Certbot
+      ansible.builtin.command: >
+        certbot --nginx
+        -d {{ edge_domain }}
+        --non-interactive
+        --agree-tos
+        --email {{ letsencrypt_email }}
+        --redirect
+      args:
+        creates: "/etc/letsencrypt/live/{{ edge_domain }}/fullchain.pem"
+      when: issue_tls_cert | bool
+
+    - name: Show WireGuard server public key for laptop client config
+      ansible.builtin.debug:
+        msg: "Server WireGuard PublicKey: {{ wg_pub_raw.content | b64decode | trim }}"
+
+  handlers:
+    - name: Restart wg-quick
+      ansible.builtin.systemd:
+        name: wg-quick@wg0
+        state: restarted
+
+    - name: Reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded

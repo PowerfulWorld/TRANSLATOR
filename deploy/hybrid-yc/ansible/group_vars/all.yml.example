@@ -1,0 +1,14 @@
+---
+# Скопируйте в group_vars/all.yml и заполните своими значениями (all.yml в .gitignore не коммитится)
+edge_domain: "demo.example-devops.ru"
+letsencrypt_email: "admin@example-devops.ru"
+issue_tls_cert: true
+
+# WireGuard L3-туннель (облако <-> ноутбук)
+wg_port: 51820
+wg_server_cidr: "10.100.0.1/24"
+wg_laptop_ip: "10.100.0.2"
+wg_laptop_public_key: "REPLACE_WITH_LAPTOP_WG_PUBLIC_KEY"
+
+# Локальный порт сервиса / Ingress на ноутбуке (слушает на 10.100.0.2)
+k8s_upstream_port: 30080

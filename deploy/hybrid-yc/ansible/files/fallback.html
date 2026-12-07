@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hybrid Edge — On-Premise GPU Node Standby</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 680px;
+      width: 100%;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-top: 4px solid #38bdf8;
+      border-radius: 12px;
+      padding: 28px 32px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.14);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 22px; margin-bottom: 10px; color: #f8fafc; }
+    p { font-size: 14.5px; line-height: 1.6; color: #cbd5e1; margin-bottom: 16px; }
+    .arch {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: #93c5fd;
+      overflow-x: auto;
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+    .meta { font-size: 13px; color: #94a3b8; }
+    .meta a { color: #38bdf8; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">Yandex Cloud Edge Active &bull; On-Premise K8s Standby</div>
+    <h1>Локальный GPU-кластер сейчас в режиме ожидания</h1>
+    <p>
+      Публичный периметр в <strong>Yandex Cloud</strong> (Nginx + Let's Encrypt TLS + Rate Limiting + WireGuard) работает штатно, но локальный Kubernetes-узел с GPU-инференсом на рабочей станции сейчас выключен или не подключён к туннелю.
+    </p>
+    <div class="arch">
+Browser (HTTPS / Let's Encrypt)<br>
+&nbsp;&nbsp;&darr;<br>
+Yandex Cloud Edge VM (Nginx + UFW + Fail2ban + WireGuard 10.100.0.1)<br>
+&nbsp;&nbsp;&darr; [Encrypted Tunnel over NAT]<br>
+Workstation Kubernetes (10.100.0.2:30080 &rarr; Gateway / localtr / GPU LLM)
+    </div>
+    <p class="meta">
+      Проверка состояния периметра: <a href="/edge-health">/edge-health</a>
+    </p>
+  </div>
+</body>
+</html>
