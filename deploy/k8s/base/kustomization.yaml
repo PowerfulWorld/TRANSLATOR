@@ -6,6 +6,7 @@ resources:
   - storage-nvme.yaml
   - configmap-app.yaml
   - postgres-redis-minio.yaml
+  - postgres-backup-cronjob.yaml
   - vllm-translation.yaml
   - vllm-vision-ocr.yaml
   - ocr-layout-service.yaml

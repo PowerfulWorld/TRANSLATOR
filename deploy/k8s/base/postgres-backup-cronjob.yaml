@@ -1,0 +1,68 @@
+# Automated daily PostgreSQL logical backup (pg_dump + gzip) uploaded to MinIO S3.
+# Ensures recoverable backups outside the PostgreSQL PVC with zero manual intervention.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup-s3
+  namespace: localtr
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: postgres-backup
+        spec:
+          nodeSelector:
+            workload-type: cpu
+          restartPolicy: OnFailure
+          containers:
+            - name: pg-backup
+              image: postgres:16-alpine
+              env:
+                - name: PGHOST
+                  value: "postgres.localtr.svc.cluster.local"
+                - name: PGUSER
+                  value: "localtr"
+                - name: PGDATABASE
+                  value: "localtr"
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: localtr-secrets
+                      key: POSTGRES_PASSWORD
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: localtr-secrets
+                      key: MINIO_ROOT_USER
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: localtr-secrets
+                      key: MINIO_ROOT_PASSWORD
+                - name: MINIO_ENDPOINT
+                  value: "http://minio.localtr.svc.cluster.local:9000"
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  apk add --no-cache aws-cli >/dev/null
+                  STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+                  FILE="/tmp/localtr-${STAMP}.sql.gz"
+                  pg_dump --no-owner --no-acl | gzip > "${FILE}"
+                  aws --endpoint-url "${MINIO_ENDPOINT}" s3 mb s3://postgres-backups || true
+                  aws --endpoint-url "${MINIO_ENDPOINT}" s3 cp "${FILE}" "s3://postgres-backups/localtr-${STAMP}.sql.gz"
+                  rm -f "${FILE}"
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "128Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "512Mi"

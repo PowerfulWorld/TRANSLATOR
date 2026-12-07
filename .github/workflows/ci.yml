@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  llm-gateway-ci:
+    name: LLM Gateway (Lint, Bandit SAST, Pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/pilot/llm-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check app.py tests/
+      - run: bandit -r app.py -ll
+      - run: pytest -v
+
+  localtr-core-tests:
+    name: LocalTranslator Unit & Document Fidelity Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Tesseract OCR
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-rus
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Run core engine, OCR, terminology and document tests
+        run: >
+          pytest -q
+          tests/test_engine.py
+          tests/test_documents.py
+          tests/test_ocr.py
+          tests/test_terminology.py
+          tests/test_styles.py
+          tests/test_verification.py
+          tests/test_pdf_docx_fidelity.py
+
+  k8s-yaml-lint:
+    name: Validate Kubernetes & Ansible YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Parse all YAML manifests
+        run: |
+          python - <<'EOF'
+          import pathlib, yaml
+          for pattern in ("deploy/**/*.yaml", "deploy/**/*.yml"):
+              for p in pathlib.Path(".").glob(pattern):
+                  list(yaml.safe_load_all(p.read_text(encoding="utf-8")))
+                  print(f"OK: {p}")
+          EOF

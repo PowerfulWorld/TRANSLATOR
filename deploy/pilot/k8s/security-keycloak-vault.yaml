@@ -71,3 +71,62 @@ spec:
           port: 5432
         - protocol: TCP
           port: 9000
+---
+# Lab Secrets Management: HashiCorp Vault (for production, switch to HA Raft storage + KMS auto-unseal + External Secrets Operator)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-lab
+  namespace: localtr
+  labels:
+    app: vault-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault-lab
+  template:
+    metadata:
+      labels:
+        app: vault-lab
+    spec:
+      nodeSelector:
+        role: infra
+      containers:
+        - name: vault
+          image: hashicorp/vault:1.18
+          args: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+          env:
+            - name: VAULT_DEV_ROOT_TOKEN_ID
+              value: "lab-dev-root-token"
+            - name: VAULT_ADDR
+              value: "http://127.0.0.1:8200"
+          ports:
+            - name: http
+              containerPort: 8200
+          readinessProbe:
+            httpGet:
+              path: /v1/sys/health?standbyok=true&uninitcode=200&sealedcode=200
+              port: 8200
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault-lab
+  namespace: localtr
+spec:
+  selector:
+    app: vault-lab
+  ports:
+    - name: http
+      port: 8200
+      targetPort: 8200
