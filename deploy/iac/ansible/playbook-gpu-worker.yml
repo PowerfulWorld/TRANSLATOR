@@ -1,0 +1,89 @@
+---
+- name: Prepare Bare-Metal GPU Worker Node (Ubuntu 24.04 + 2x RTX PRO 6000 Blackwell)
+  hosts: k8s_gpu_workers
+  become: true
+  tasks:
+    - name: Disable swap permanently (Kubernetes requirement)
+      ansible.builtin.command: swapoff -a
+      changed_when: false
+
+    - name: Remove swap entry from /etc/fstab
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#].*\sswap\s.*)$'
+        replace: '# \1'
+
+    - name: Load required kernel modules for Kubernetes & Cilium
+      community.general.modprobe:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - overlay
+        - br_netfilter
+
+    - name: Configure sysctl for Kubernetes, inotify, and high-throughput GPU networking
+      ansible.posix.sysctl:
+        name: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+        reload: true
+      loop:
+        - { key: "net.bridge.bridge-nf-call-iptables", value: "1" }
+        - { key: "net.bridge.bridge-nf-call-ip6tables", value: "1" }
+        - { key: "net.ipv4.ip_forward", value: "1" }
+        - { key: "fs.inotify.max_user_watches", value: "1048576" }
+        - { key: "fs.inotify.max_user_instances", value: "8192" }
+        - { key: "vm.swappiness", value: "1" }
+
+    - name: Install base system packages & build tools
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - gnupg
+          - lsb-release
+          - jq
+          - htop
+          - nvme-cli
+          - pciutils
+          - linux-headers-{{ ansible_kernel }}
+        state: present
+        update_cache: true
+
+    - name: Install NVIDIA Blackwell Server Driver (570+)
+      ansible.builtin.apt:
+        name:
+          - "{{ nvidia_driver_package }}"
+          - nvidia-utils-570-server
+        state: present
+
+    - name: Enable nvidia-persistenced so GPUs keep state & fast cold-start
+      ansible.builtin.systemd:
+        name: nvidia-persistenced
+        enabled: true
+        state: started
+
+    - name: Format 4TB PCIe Gen5 NVMe drive for AI model weights cache (if unformatted)
+      community.general.filesystem:
+        fstype: xfs
+        dev: "{{ nvme_data_device }}"
+      when: nvme_data_device is defined
+
+    - name: Mount 4TB NVMe Gen5 drive at {{ gpu_nvme_mount }}
+      ansible.posix.mount:
+        path: "{{ gpu_nvme_mount }}"
+        src: "{{ nvme_data_device }}"
+        fstype: xfs
+        opts: "defaults,noatime,nodiratime"
+        state: mounted
+      when: nvme_data_device is defined
+
+    - name: Ensure subdirs exist on NVMe for HuggingFace / vLLM / GGUF cache
+      ansible.builtin.file:
+        path: "{{ gpu_nvme_mount }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - hf-cache
+        - gguf-models
+        - local-path-pv

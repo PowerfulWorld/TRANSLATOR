@@ -1,0 +1,178 @@
+---
+# Скоуп 1: Базовая настройка всех 4 ВМ + подготовка 3 K8s-нод под kubeadm
+- name: Step 1 - Base OS configuration on ALL lab hosts (/etc/hosts & baseline packages)
+  hosts: all
+  become: true
+  tasks:
+    - name: Populate /etc/hosts from Terraform cluster_nodes list
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} TERRAFORM MANAGED LAB HOSTS"
+        block: |
+          {% for node in cluster_nodes %}
+          {{ node.ip }} {{ node.name }}
+          {% endfor %}
+
+    - name: Install baseline utilities and nftables
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - gnupg
+          - jq
+          - htop
+          - nftables
+          - open-vm-tools
+        state: present
+        update_cache: true
+
+    - name: Ensure open-vm-tools is enabled
+      ansible.builtin.systemd:
+        name: open-vm-tools
+        enabled: true
+        state: started
+
+- name: Step 2 - Kubernetes prerequisites (swap, kernel, sysctl, nftables, containerd, kubeadm)
+  hosts: k8s_cluster
+  become: true
+  tasks:
+    - name: Disable swap immediately
+      ansible.builtin.command: swapoff -a
+      changed_when: false
+
+    - name: Permanently disable swap in /etc/fstab
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#].*\sswap\s.*)$'
+        replace: '# \1'
+
+    - name: Persist kernel modules for containerd & Calico (overlay, br_netfilter)
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k8s.conf
+        mode: "0644"
+        content: |
+          overlay
+          br_netfilter
+
+    - name: Load overlay and br_netfilter modules now
+      community.general.modprobe:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - overlay
+        - br_netfilter
+
+    - name: Configure sysctl for bridge iptables, IP forwarding and inotify
+      ansible.posix.sysctl:
+        name: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+        reload: true
+      loop:
+        - { key: "net.bridge.bridge-nf-call-iptables", value: "1" }
+        - { key: "net.bridge.bridge-nf-call-ip6tables", value: "1" }
+        - { key: "net.ipv4.ip_forward", value: "1" }
+        - { key: "fs.inotify.max_user_watches", value: "1048576" }
+        - { key: "fs.inotify.max_user_instances", value: "8192" }
+
+    - name: Configure host nftables firewall (filter only, no manual Pod NAT)
+      ansible.builtin.copy:
+        dest: /etc/nftables.conf
+        mode: "0644"
+        content: |
+          #!/usr/sbin/nft -f
+          flush ruleset
+
+          table inet host_filter {
+            chain input {
+              type filter hook input priority 0; policy drop;
+              iifname "lo" accept
+              ct state established,related accept
+              ip protocol icmp accept
+              ip saddr {{ lab_subnet }} accept
+              ip saddr {{ pod_cidr }} accept
+              ip saddr {{ service_cidr }} accept
+              tcp dport { 22, 80, 443, 6443 } accept
+            }
+            chain forward {
+              type filter hook forward priority 0; policy accept;
+            }
+            chain output {
+              type filter hook output priority 0; policy accept;
+            }
+          }
+
+    - name: Enable and reload nftables
+      ansible.builtin.systemd:
+        name: nftables
+        enabled: true
+        state: restarted
+
+    - name: Install containerd runtime
+      ansible.builtin.apt:
+        name: containerd
+        state: present
+
+    - name: Generate default containerd config if missing
+      ansible.builtin.shell: |
+        mkdir -p /etc/containerd
+        containerd config default > /etc/containerd/config.toml
+      args:
+        creates: /etc/containerd/config.toml
+
+    - name: Enable SystemdCgroup = true in containerd (mandatory for kubeadm on Ubuntu 24.04)
+      ansible.builtin.replace:
+        path: /etc/containerd/config.toml
+        regexp: 'SystemdCgroup = false'
+        replace: 'SystemdCgroup = true'
+      notify: Restart containerd
+
+    - name: Ensure containerd is running
+      ansible.builtin.systemd:
+        name: containerd
+        enabled: true
+        state: started
+
+    - name: Create /etc/apt/keyrings directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Add official Kubernetes apt GPG key (v{{ k8s_minor_version }})
+      ansible.builtin.shell: |
+        curl -fsSL https://pkgs.k8s.io/core:/stable:/v{{ k8s_minor_version }}/deb/Release.key \
+          | gpg --dearmor --yes -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+      args:
+        creates: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+
+    - name: Add Kubernetes apt repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/kubernetes.list
+        mode: "0644"
+        content: |
+          deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v{{ k8s_minor_version }}/deb/ /
+
+    - name: Install kubelet, kubeadm and kubectl
+      ansible.builtin.apt:
+        name:
+          - kubelet
+          - kubeadm
+          - kubectl
+        state: present
+        update_cache: true
+
+    - name: Hold kubelet, kubeadm, kubectl versions against accidental apt upgrades
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop:
+        - kubelet
+        - kubeadm
+        - kubectl
+
+  handlers:
+    - name: Restart containerd
+      ansible.builtin.systemd:
+        name: containerd
+        state: restarted

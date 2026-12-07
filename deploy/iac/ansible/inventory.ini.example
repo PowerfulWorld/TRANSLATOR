@@ -1,0 +1,22 @@
+[k8s_control_plane]
+k8s-cp-01 ansible_host=10.50.10.21
+k8s-cp-02 ansible_host=10.50.10.22
+k8s-cp-03 ansible_host=10.50.10.23
+
+[k8s_cpu_workers]
+k8s-cpu-01 ansible_host=10.50.10.31
+k8s-cpu-02 ansible_host=10.50.10.32
+
+[k8s_gpu_workers]
+# Bare-metal: Threadripper PRO 7975WX + 256GB ECC + 2x RTX PRO 6000 Blackwell 96GB + 4TB NVMe Gen5
+gpu-node-01 ansible_host=10.50.10.50 nvme_data_device=/dev/nvme1n1
+
+[k8s_cluster:children]
+k8s_control_plane
+k8s_cpu_workers
+k8s_gpu_workers
+
+[all:vars]
+ansible_user=opsadmin
+ansible_become=true
+ansible_python_interpreter=/usr/bin/python3

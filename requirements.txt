@@ -1,0 +1,46 @@
+# ---- core runtime ----
+Flask==3.1.0
+flask-cors==5.0.0
+requests==2.32.3
+waitress==3.0.2            # production-grade WSGI server, Windows friendly
+
+# ---- LLM engine ----
+# llama-cpp-python is deliberately NOT listed here.
+#
+# Installing it from this file would build it without the CUDA flags: on the
+# RTX 5080 that means either a failed build or a silent CPU-only one, which is
+# tens of times slower. It is a separate, explicit step:
+#
+#   set CMAKE_ARGS=-DGGML_CUDA=on -DCMAKE_CUDA_ARCHITECTURES=120
+#   pip install llama-cpp-python==0.3.16 --no-binary llama-cpp-python ^
+#       --no-cache-dir --force-reinstall
+#
+# See docs/INSTALL.md, section 3. Everything except the model itself works
+# without it, and the test suite runs on the built-in mock backend.
+
+# ---- documents ----
+python-docx==1.1.2
+pymupdf==1.28.2            # in-place PDF editing   (AGPL-3.0 - see docs/LICENSES.md)
+pdfplumber==0.11.4         # table extraction
+pypdf==5.1.0
+odfpy==1.4.1               # ODT
+openpyxl==3.1.5            # XLSX fixtures and inspection (the handler edits XML directly)
+python-pptx==1.0.2         # PPTX/PPTM - edits the package in place
+beautifulsoup4==4.12.3
+lxml==5.3.0
+html5lib==1.1
+
+# ---- OCR / images ----
+pytesseract==0.3.13
+pillow==11.0.0
+pdf2image==1.17.0          # optional fallback rasteriser (requires poppler)
+
+# ---- language ----
+pymorphy3==2.0.2           # Russian lemmatisation for glossary matching
+pymorphy3-dicts-ru==2.4.417150.4580142
+
+# ---- GUI ----
+tkinterdnd2==0.4.2         # drag & drop for Tkinter
+
+# ---- tests ----
+pytest==8.3.4

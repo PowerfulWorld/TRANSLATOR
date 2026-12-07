@@ -1,0 +1,17 @@
+---
+k8s_distro: rke2
+rke2_version: "v1.31.4+rke2r1"
+cluster_vip: "10.50.10.20"
+pod_cidr: "10.42.0.0/16"
+service_cidr: "10.43.0.0/16"
+cni_plugin: "cilium"
+
+# NVIDIA Blackwell (RTX PRO 6000) requires Driver >= 570 & CUDA >= 12.8
+nvidia_driver_package: "nvidia-driver-570-server"
+nvidia_persistenced_enabled: true
+gpu_nvme_mount: "/mnt/nvme-models"
+
+# Private registry / Harbor mirror for air-gapped or corporate environments
+corp_registry: "registry.corp.local"
+helm_gpu_operator_version: "v24.9.2"
+argocd_namespace: "argocd"

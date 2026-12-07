@@ -1,0 +1,42 @@
+# Шаблон .gitignore для публикации учебного полигона в открытый Git
+# Переименуй в .gitignore в корне нового публичного репозитория.
+
+# Terraform state & sensitive vars
+**/.terraform/
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.*
+**/*.tfvars
+!**/*.tfvars.example
+
+# Secrets, SSH keys, kubeconfigs
+**/*.pem
+**/*.key
+**/*.crt
+**/id_ed25519*
+**/id_rsa*
+**/kubeconfig*
+**/admin.conf
+**/.env
+**/secrets.yaml
+!**/secrets.example.yaml
+
+# VMware Workstation disk images & ISOs
+*.iso
+*.vmdk
+*.vmx
+*.vmsd
+*.vmxf
+*.vmsn
+*.nvram
+*.lck/
+*.log
+
+# Python / IDE
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

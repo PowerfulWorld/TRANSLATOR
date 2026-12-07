@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+images:
+  - name: registry.corp.local/ai/localtr-api
+    newTag: staging-latest
+  - name: registry.corp.local/ai/ocr-layout-svc
+    newTag: staging-latest
+
+patches:
+  - target:
+      kind: Deployment
+      name: localtr-api
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1

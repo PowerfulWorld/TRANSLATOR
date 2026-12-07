@@ -1,0 +1,87 @@
+---
+- name: Prepare all lab nodes (hosts, kernel, sysctl, nftables firewall)
+  hosts: all
+  become: true
+  tasks:
+    - name: Populate /etc/hosts so cluster nodes never depend on external DNS
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} LAB K8S HOSTS"
+        block: |
+          192.168.92.10 mgmt-01
+          192.168.92.21 k8s-cp-01
+          192.168.92.31 k8s-infra-01
+          192.168.92.50 k8s-worker-01
+          192.168.92.60 devops-01
+          192.168.92.80 translator.lab.local keycloak.lab.local argocd.lab.local grafana.lab.local
+
+    - name: Disable swap
+      ansible.builtin.command: swapoff -a
+      changed_when: false
+
+    - name: Comment out swap in /etc/fstab
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#].*\sswap\s.*)$'
+        replace: '# \1'
+
+    - name: Load kernel modules for Kubernetes & Cilium eBPF
+      community.general.modprobe:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - overlay
+        - br_netfilter
+
+    - name: Set sysctl parameters for K8s networking
+      ansible.posix.sysctl:
+        name: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+        reload: true
+      loop:
+        - { key: "net.bridge.bridge-nf-call-iptables", value: "1" }
+        - { key: "net.ipv4.ip_forward", value: "1" }
+        - { key: "fs.inotify.max_user_watches", value: "1048576" }
+        - { key: "fs.inotify.max_user_instances", value: "8192" }
+
+    - name: Install base tools and nftables
+      ansible.builtin.apt:
+        name: [curl, jq, nftables, open-iscsi, nfs-common, wireguard-tools]
+        state: present
+        update_cache: true
+
+    # Note: nftables is used STRICTLY as a host firewall (port filtering),
+    # NEVER for manual Pod/Service NAT (handled by Cilium eBPF).
+    - name: Configure host nftables firewall allowing server-network K8s & Gateway ports
+      ansible.builtin.copy:
+        dest: /etc/nftables.conf
+        mode: "0644"
+        content: |
+          #!/usr/sbin/nft -f
+          flush ruleset
+
+          table inet host_filter {
+            chain input {
+              type filter hook input priority 0; policy drop;
+              iifname "lo" accept
+              ct state established,related accept
+              ip protocol icmp accept
+              ip saddr {{ lab_subnet }} accept
+              ip saddr 10.42.0.0/16 accept
+              ip saddr 10.43.0.0/16 accept
+              tcp dport { 22, 80, 443, 6443 } accept
+            }
+            chain forward {
+              type filter hook forward priority 0; policy accept;
+            }
+            chain output {
+              type filter hook output priority 0; policy accept;
+            }
+          }
+
+    - name: Enable nftables service
+      ansible.builtin.systemd:
+        name: nftables
+        enabled: true
+        state: restarted

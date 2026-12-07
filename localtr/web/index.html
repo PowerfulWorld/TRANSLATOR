@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BAIMSKAYA AI</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#127760;</text></svg>">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <img src="Pic.png" alt="" width="26" height="26">
+    </span>
+    <span data-i18n="app.title">BAIMSKAYA AI</span>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab is-active" role="tab" data-tab="text"     data-i18n="tab.text">Текст</button>
+    <button class="tab"           role="tab" data-tab="docs"     data-i18n="tab.documents">Документы</button>
+    <button class="tab"           role="tab" data-tab="glossary" data-i18n="tab.glossary">Глоссарий</button>
+  </nav>
+
+  <label class="ui-lang">
+    <span class="sr-only" data-i18n="lbl.ui_language">Язык интерфейса</span>
+    <select id="ui-language">
+      <option value="en">English</option>
+      <option value="ru">Русский</option>
+
+    </select>
+  </label>
+</header>
+
+<main>
+
+<!-- ============================ ТЕКСТ ============================ -->
+<section class="panel is-active" id="panel-text" role="tabpanel">
+  <div class="toolbar">
+    <label class="field">
+      <span data-i18n="lang.source">Исходный язык</span>
+      <select id="text-source-lang" data-lang-select></select>
+    </label>
+    <button class="btn btn-ghost" id="swap-languages" data-i18n="btn.swap">Поменять местами</button>
+    <label class="field">
+      <span data-i18n="lang.target">Язык перевода</span>
+      <select id="text-target-lang" data-lang-select></select>
+    </label>
+    <label class="field">
+      <span data-i18n="lbl.style">Стиль перевода</span>
+      <select id="text-style">
+        <option value="legal" data-i18n="style.legal">Юридический / Деловой</option>
+        <option value="technical" data-i18n="style.technical">Технический / IT</option>
+        <option value="business" data-i18n="style.business">Бизнес / Презентации</option>
+        <option value="general" data-i18n="style.general">Общий / Естественный</option>
+      </select>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="text-use-glossary" checked>
+      <span data-i18n="chk.glossary">Использовать глоссарий</span>
+    </label>
+  </div>
+
+  <div class="editor-pair">
+    <div class="editor">
+      <div class="editor-head">
+        <span data-i18n="lbl.source_text">Исходный текст</span>
+        <span class="counter" id="source-counter">0</span>
+      </div>
+      <textarea id="source-text" spellcheck="false"
+                data-i18n-placeholder="ph.source"
+                placeholder="Введите или вставьте текст…"></textarea>
+    </div>
+
+    <div class="editor">
+      <div class="editor-head">
+        <span data-i18n="lbl.translation">Перевод</span>
+        <span class="counter" id="target-counter">0</span>
+      </div>
+      <textarea id="target-text" spellcheck="false"
+                data-i18n-placeholder="ph.target"
+                placeholder="Здесь появится перевод. Выделите слово и нажмите правую кнопку мыши, чтобы увидеть варианты."></textarea>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-primary" id="translate-text" data-i18n="btn.translate">Перевести</button>
+    <button class="btn" id="show-variants" data-i18n="btn.variants">Варианты перевода</button>
+    <button class="btn btn-ghost" id="copy-translation" data-i18n="btn.copy">Копировать</button>
+    <button class="btn btn-ghost" id="clear-text" data-i18n="btn.clear">Очистить</button>
+    <span class="hint" data-i18n="hint.shortcut">Ctrl+Enter — перевести</span>
+    <span class="spinner" id="text-spinner" hidden></span>
+  </div>
+</section>
+
+<!-- ========================== ДОКУМЕНТЫ ========================== -->
+<section class="panel" id="panel-docs" role="tabpanel">
+  <div class="dropzone" id="dropzone" tabindex="0">
+    <input type="file" id="file-input" hidden
+           accept=".docx,.docm,.doc,.pdf,.xlsx,.xlsm,.xls,.pptx,.pptm,.potx,.ppt,.html,.htm,.xhtml,.odt,.ott,.txt,.md,.csv,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.webp">
+    <div class="dropzone-inner">
+      <span class="dropzone-icon" aria-hidden="true">📄</span>
+      <p class="dropzone-title" data-i18n="lbl.drop_hint">Перетащите файл сюда или нажмите «Обзор»</p>
+      <p class="dropzone-formats">DOCX · DOC · PDF · XLSX · XLS · PPTX · PPT · HTML · ODT · TXT · JPG · PNG</p>
+      <button class="btn" id="browse-file" data-i18n="btn.browse">Обзор…</button>
+    </div>
+    <div class="chosen" id="chosen-file" hidden>
+      <span class="chosen-name" id="chosen-name"></span>
+      <span class="chosen-size" id="chosen-size"></span>
+      <button class="btn btn-ghost btn-small" id="clear-file" data-i18n="btn.clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="grid-options">
+    <label class="field">
+      <span data-i18n="lang.source">Исходный язык</span>
+      <select id="doc-source-lang" data-lang-select></select>
+    </label>
+    <label class="field">
+      <span data-i18n="lang.target">Язык перевода</span>
+      <select id="doc-target-lang" data-lang-select></select>
+    </label>
+    <label class="field">
+      <span data-i18n="lbl.style">Стиль перевода</span>
+      <select id="doc-style">
+        <option value="legal" data-i18n="style.legal">Юридический / Деловой</option>
+        <option value="technical" data-i18n="style.technical">Технический / IT</option>
+        <option value="business" data-i18n="style.business">Бизнес / Презентации</option>
+        <option value="general" data-i18n="style.general">Общий / Естественный</option>
+      </select>
+    </label>
+    <label class="field">
+      <span data-i18n="lbl.out_format">Формат результата</span>
+      <select id="doc-out-format">
+        <option value="same" selected data-i18n="opt.format_same">Исходный формат файла (Same as input file)</option>
+        <option value="docx" data-i18n="opt.format_docx">Word (.docx)</option>
+        <option value="pdf" data-i18n="opt.format_pdf">PDF (.pdf)</option>
+        <option value="html" data-i18n="opt.format_html">HTML (.html)</option>
+        <option value="txt" data-i18n="opt.format_txt">Текст (.txt)</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="checks">
+    <label class="check"><input type="checkbox" id="doc-use-glossary" checked>
+      <span data-i18n="chk.glossary">Использовать глоссарий</span></label>
+    <label class="check"><input type="checkbox" id="doc-headers" checked>
+      <span data-i18n="chk.headers">Переводить колонтитулы</span></label>
+    <label class="check"><input type="checkbox" id="doc-footnotes" checked>
+      <span data-i18n="chk.footnotes">Переводить сноски</span></label>
+    <label class="check"><input type="checkbox" id="doc-tables" checked>
+      <span data-i18n="chk.tables">Переводить таблицы</span></label>
+    <label class="check"><input type="checkbox" id="doc-images">
+      <span data-i18n="chk.images">Переводить текст на изображениях (медленно)</span></label>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-primary" id="translate-doc" data-i18n="btn.translate_doc">Перевести документ</button>
+    <button class="btn" id="cancel-doc" disabled data-i18n="btn.cancel">Отменить</button>
+    <button class="btn btn-download" id="download-doc" disabled data-i18n="btn.download">Скачать результат</button>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+         id="doc-progress-track">
+      <div class="progress-bar" id="doc-progress"></div>
+    </div>
+    <div class="progress-meta">
+      <span class="stage" id="doc-stage"></span>
+      <span class="progress-figures">
+        <span id="doc-percent"></span>
+        <span id="doc-eta" class="eta"></span>
+      </span>
+    </div>
+  </div>
+
+  <pre class="log" id="doc-log" aria-live="polite"></pre>
+</section>
+
+<!-- ========================== ГЛОССАРИЙ ========================== -->
+<section class="panel" id="panel-glossary" role="tabpanel">
+  <div class="glossary-form">
+    <label class="field grow">
+      <span data-i18n="lbl.term_source">Термин (исходный)</span>
+      <input type="text" id="term-source" autocomplete="off">
+    </label>
+    <label class="field grow">
+      <span data-i18n="lbl.term_target">Перевод термина</span>
+      <input type="text" id="term-target" autocomplete="off">
+    </label>
+    <label class="field grow">
+      <span data-i18n="lbl.notes">Примечание</span>
+      <input type="text" id="term-notes" autocomplete="off">
+    </label>
+    <label class="field">
+      <span data-i18n="lang.source">Исходный язык</span>
+      <select id="term-source-lang" data-lang-select></select>
+    </label>
+    <label class="field">
+      <span data-i18n="lang.target">Язык перевода</span>
+      <select id="term-target-lang" data-lang-select></select>
+    </label>
+    <button class="btn btn-primary" id="add-term" data-i18n="btn.add">Добавить</button>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="delete-terms" data-i18n="btn.delete">Удалить</button>
+    <button class="btn btn-ghost" id="refresh-glossary" data-i18n="btn.refresh">Обновить</button>
+    <input type="search" id="glossary-filter" class="filter"
+           data-i18n-placeholder="ph.filter" placeholder="Поиск по глоссарию…">
+    <span class="hint" id="glossary-count"></span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="grid" id="glossary-table">
+      <thead>
+        <tr>
+          <th class="pick"><input type="checkbox" id="select-all-terms"></th>
+          <th data-i18n="col.source">Исходный термин</th>
+          <th data-i18n="col.target">Перевод</th>
+          <th data-i18n="col.langs">Языки</th>
+          <th data-i18n="col.notes">Примечание</th>
+          <th data-i18n="col.created">Создан</th>
+        </tr>
+      </thead>
+      <tbody id="glossary-body"></tbody>
+    </table>
+    <p class="empty" id="glossary-empty" hidden data-i18n="msg.glossary_empty">
+      Глоссарий пуст. Добавьте первый термин выше.
+    </p>
+  </div>
+</section>
+
+</main>
+
+<footer class="statusbar">
+  <span class="status" id="server-status">
+    <span class="dot" id="server-dot"></span>
+    <span id="server-text" data-i18n="status.connecting">Подключение к серверу…</span>
+  </span>
+  <span class="status" id="model-status">Ветка: xx</span>
+</footer>
+
+<div class="variants" id="variants-menu" hidden></div>
+<div class="toasts" id="toasts"></div>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

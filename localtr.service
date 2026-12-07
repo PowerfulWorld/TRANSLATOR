@@ -1,0 +1,23 @@
+[Unit]
+Description=Local Document Translator API Server (localtr)
+After=network.target nvidia-persistenced.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=localtr
+Group=localtr
+WorkingDirectory=/opt/localtr
+Environment="PYTHONUNBUFFERED=1"
+Environment="PATH=/opt/localtr/.venv/bin:/usr/local/cuda/bin:/usr/bin:/bin"
+ExecStart=/opt/localtr/.venv/bin/python3 /opt/localtr/run_server.py --host 0.0.0.0 --port 80
+Restart=on-failure
+RestartSec=5s
+
+# Ресурсные ограничения и безопасность
+LimitNOFILE=65535
+TimeoutStopSec=30s
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

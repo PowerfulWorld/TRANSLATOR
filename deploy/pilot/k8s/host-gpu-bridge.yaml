@@ -1,0 +1,29 @@
+# Optional Lab Bridge: lets Kubernetes pods reach the LIVE model/server running
+# on the Windows host (192.168.92.1) without needing GPU passthrough inside VMware Workstation.
+# Remove/replace this with real vLLM pods once deployed on the bare-metal GPU node.
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-translation
+  namespace: ai-inference
+spec:
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 80
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: vllm-translation-host-bridge
+  namespace: ai-inference
+  labels:
+    kubernetes.io/service-name: vllm-translation
+addressType: IPv4
+ports:
+  - name: http
+    port: 80
+    protocol: TCP
+endpoints:
+  - addresses:
+      - "192.168.92.1" # VMware NAT gateway IP of the Windows host

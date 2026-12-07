@@ -1,0 +1,116 @@
+---
+- name: Bootstrap Hybrid Kubernetes Cluster (VMware Control Plane/CPU + Bare-Metal GPU Worker)
+  hosts: k8s_cluster
+  become: true
+  tasks:
+    - name: Ensure /etc/rancher/rke2 directory exists
+      ansible.builtin.file:
+        path: /etc/rancher/rke2
+        state: directory
+        mode: "0755"
+
+- name: Initialize Primary Control Plane Node
+  hosts: k8s_control_plane[0]
+  become: true
+  tasks:
+    - name: Write RKE2 server config (Cilium CNI, TLS SAN)
+      ansible.builtin.copy:
+        dest: /etc/rancher/rke2/config.yaml
+        mode: "0600"
+        content: |
+          token: "{{ lookup('env', 'RKE2_JOIN_TOKEN') | default('CHANGE_ME_STRONG_TOKEN', true) }}"
+          tls-san:
+            - "{{ cluster_vip }}"
+            - "{{ ansible_host }}"
+            - "k8s-api.corp.local"
+          cni: "{{ cni_plugin }}"
+          cluster-cidr: "{{ pod_cidr }}"
+          service-cidr: "{{ service_cidr }}"
+          disable:
+            - rke2-ingress-nginx
+
+    - name: Install RKE2 server
+      ansible.builtin.shell: |
+        curl -sfL https://get.rke2.io | INSTALL_RKE2_VERSION="{{ rke2_version }}" sh -
+      args:
+        creates: /usr/local/bin/rke2
+
+    - name: Enable and start rke2-server
+      ansible.builtin.systemd:
+        name: rke2-server
+        enabled: true
+        state: started
+
+- name: Join Secondary Control Plane Nodes
+  hosts: k8s_control_plane[1:]
+  become: true
+  tasks:
+    - name: Write RKE2 server join config
+      ansible.builtin.copy:
+        dest: /etc/rancher/rke2/config.yaml
+        mode: "0600"
+        content: |
+          server: "https://{{ hostvars[groups['k8s_control_plane'][0]]['ansible_host'] }}:9345"
+          token: "{{ lookup('env', 'RKE2_JOIN_TOKEN') | default('CHANGE_ME_STRONG_TOKEN', true) }}"
+          tls-san:
+            - "{{ cluster_vip }}"
+            - "k8s-api.corp.local"
+          cni: "{{ cni_plugin }}"
+          disable:
+            - rke2-ingress-nginx
+
+    - name: Install and start rke2-server
+      ansible.builtin.shell: |
+        curl -sfL https://get.rke2.io | INSTALL_RKE2_VERSION="{{ rke2_version }}" sh -
+        systemctl enable --now rke2-server
+      args:
+        creates: /usr/local/bin/rke2
+
+- name: Join CPU Worker Nodes (VMware)
+  hosts: k8s_cpu_workers
+  become: true
+  tasks:
+    - name: Write RKE2 agent config with workload=cpu label
+      ansible.builtin.copy:
+        dest: /etc/rancher/rke2/config.yaml
+        mode: "0600"
+        content: |
+          server: "https://{{ hostvars[groups['k8s_control_plane'][0]]['ansible_host'] }}:9345"
+          token: "{{ lookup('env', 'RKE2_JOIN_TOKEN') | default('CHANGE_ME_STRONG_TOKEN', true) }}"
+          node-label:
+            - "node-role.kubernetes.io/worker=true"
+            - "workload-type=cpu"
+            - "infra-tier=vmware"
+
+    - name: Install and start rke2-agent
+      ansible.builtin.shell: |
+        curl -sfL https://get.rke2.io | INSTALL_RKE2_TYPE="agent" INSTALL_RKE2_VERSION="{{ rke2_version }}" sh -
+        systemctl enable --now rke2-agent
+      args:
+        creates: /usr/local/bin/rke2
+
+- name: Join Bare-Metal GPU Worker Node (Dedicated Taint + Labels)
+  hosts: k8s_gpu_workers
+  become: true
+  tasks:
+    - name: Write RKE2 agent config with GPU taint so regular pods never land here
+      ansible.builtin.copy:
+        dest: /etc/rancher/rke2/config.yaml
+        mode: "0600"
+        content: |
+          server: "https://{{ hostvars[groups['k8s_control_plane'][0]]['ansible_host'] }}:9345"
+          token: "{{ lookup('env', 'RKE2_JOIN_TOKEN') | default('CHANGE_ME_STRONG_TOKEN', true) }}"
+          node-label:
+            - "node-role.kubernetes.io/gpu-worker=true"
+            - "workload-type=gpu"
+            - "infra-tier=bare-metal"
+            - "accelerator=nvidia-rtx-pro-6000-blackwell"
+          node-taint:
+            - "nvidia.com/gpu=present:NoSchedule"
+
+    - name: Install and start rke2-agent
+      ansible.builtin.shell: |
+        curl -sfL https://get.rke2.io | INSTALL_RKE2_TYPE="agent" INSTALL_RKE2_VERSION="{{ rke2_version }}" sh -
+        systemctl enable --now rke2-agent
+      args:
+        creates: /usr/local/bin/rke2

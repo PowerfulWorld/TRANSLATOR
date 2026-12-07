@@ -1,0 +1,128 @@
+# Stateless localtr Web UI + API + Document Format Handlers (DOCX/PDF/XLSX/PPTX/LibreOffice/Tesseract)
+# Runs on the 32C/256GB Bare-Metal compute node alongside vLLM & Redis for zero-hop hot translation,
+# while durable data (PostgreSQL, MinIO) and Observability live safely on VMware.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: localtr-api
+  namespace: localtr
+  labels:
+    app: localtr-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: localtr-api
+  template:
+    metadata:
+      labels:
+        app: localtr-api
+    spec:
+      nodeSelector:
+        accelerator: nvidia-rtx-pro-6000-blackwell
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Equal"
+          value: "present"
+          effect: "NoSchedule"
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: localtr-api
+                topologyKey: kubernetes.io/hostname
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: localtr-api
+          image: registry.corp.local/ai/localtr-api:latest
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: localtr-config
+            - secretRef:
+                name: localtr-secrets
+          volumeMounts:
+            - name: app-settings
+              mountPath: /app/config.json
+              subPath: settings.json
+            - name: tmp-work
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "1"
+              memory: "2Gi"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 30
+      volumes:
+        - name: app-settings
+          configMap:
+            name: localtr-config
+        - name: tmp-work
+          emptyDir:
+            sizeLimit: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: localtr-api
+  namespace: localtr
+spec:
+  selector:
+    app: localtr-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: localtr-api-hpa
+  namespace: localtr
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: localtr-api
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: localtr-api-pdb
+  namespace: localtr
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: localtr-api

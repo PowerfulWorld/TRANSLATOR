@@ -1,0 +1,62 @@
+# Coordinate-Aware Layout Analysis, Word/Line Bounding Box OCR (Surya/PaddleOCR),
+# and Clean Text Removal (LaMa Inpainting) microservice.
+# Runs on CPU workers (ONNX/PyTorch CPU) OR with NVIDIA time-slicing on GPU #1 (~6-8 GB VRAM).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ocr-layout-svc
+  namespace: ai-inference
+  labels:
+    app: ocr-layout-svc
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ocr-layout-svc
+  template:
+    metadata:
+      labels:
+        app: ocr-layout-svc
+    spec:
+      nodeSelector:
+        accelerator: nvidia-rtx-pro-6000-blackwell
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Equal"
+          value: "present"
+          effect: "NoSchedule"
+      containers:
+        - name: ocr-layout
+          image: registry.corp.local/ai/ocr-layout-svc:latest
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: DEVICE
+              value: "cpu"
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 15
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ocr-layout-svc
+  namespace: ai-inference
+spec:
+  selector:
+    app: ocr-layout-svc
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090

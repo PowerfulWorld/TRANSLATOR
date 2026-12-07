@@ -1,0 +1,30 @@
+#cloud-config
+# Cloud-init template for Ubuntu 26.04.1 LTS lab base VM
+# Replace SSH public key before baking into NoCloud seed ISO or base template.
+users:
+  - name: opsadmin
+    groups: [sudo, adm]
+    shell: /bin/bash
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    ssh_authorized_keys:
+      - "ssh-ed25519 AAAA_REPLACE_WITH_YOUR_PUBLIC_KEY opsadmin@lab"
+
+package_update: true
+packages:
+  - open-vm-tools
+  - curl
+  - ca-certificates
+  - gnupg
+  - jq
+  - nftables
+  - python3
+  - python3-pip
+  - conntrack
+  - socat
+  - nfs-common
+
+runcmd:
+  - swapoff -a
+  - sed -i '/\sswap\s/s/^/#/' /etc/fstab
+  - systemctl enable --now open-vm-tools
+  - systemctl enable --now ssh

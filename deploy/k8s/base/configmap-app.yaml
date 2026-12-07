@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: localtr-config
+  namespace: localtr
+data:
+  LOCALTR_SERVER_HOST: "0.0.0.0"
+  LOCALTR_SERVER_PORT: "8080"
+  LOCALTR_BACKEND: "server"
+  LOCALTR_SERVER_ENDPOINT: "http://vllm-translation.ai-inference.svc.cluster.local:8000/v1/chat/completions"
+  LOCALTR_SERVER_MODEL: "translator-primary"
+  LOCALTR_VISION_ENDPOINT: "http://vllm-vision-ocr.ai-inference.svc.cluster.local:8001/v1/chat/completions"
+  LOCALTR_VISION_MODEL: "vision-ocr"
+  LOCALTR_OCR_LAYOUT_URL: "http://ocr-layout-svc.ai-inference.svc.cluster.local:8090"
+  LOCALTR_LOG_JSON: "true"
+  LOCALTR_LOG_LEVEL: "INFO"
+  LOCALTR_S3_ENDPOINT: "http://minio.localtr.svc.cluster.local:9000"
+  LOCALTR_S3_BUCKET: "localtr-documents"
+  LOCALTR_REDIS_URL: "redis://redis.localtr.svc.cluster.local:6379/0"
+  settings.json: |
+    {
+      "server": {
+        "host": "0.0.0.0",
+        "port": 8080,
+        "request_timeout_s": 900
+      },
+      "model": {
+        "backend": "server",
+        "server_endpoint": "http://vllm-translation.ai-inference.svc.cluster.local:8000/v1/chat/completions",
+        "server_model": "translator-primary",
+        "n_ctx": 32768
+      },
+      "translation": {
+        "temperature": 0.1,
+        "top_p": 0.6,
+        "top_k": 20,
+        "repeat_penalty": 1.05,
+        "style": "legal",
+        "chunk_target_tokens": 800,
+        "chunk_max_tokens": 1600,
+        "context_sentences": 4,
+        "pipeline_workers": 16,
+        "preserve_inline_tags": true,
+        "protect_literals": true,
+        "audit_literals": true,
+        "cache_translations": true
+      },
+      "ocr": {
+        "engine": "tesseract",
+        "languages": "rus+eng",
+        "dpi": 300,
+        "vision_endpoint": "http://vllm-vision-ocr.ai-inference.svc.cluster.local:8001/v1/chat/completions",
+        "vision_model": "vision-ocr",
+        "vision_temperature": 0.02,
+        "vision_cross_check_codes": true
+      },
+      "logging": {
+        "level": "INFO",
+        "json": true,
+        "include_quality_fields": true
+      }
+    }

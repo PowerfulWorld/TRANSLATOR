@@ -1,0 +1,22 @@
+vsphere_server       = "vcenter.corp.local"
+vsphere_user         = "administrator@vsphere.local"
+# vsphere_password передаём через переменную окружения: export TF_VAR_vsphere_password="..."
+vsphere_insecure     = true
+
+vsphere_datacenter   = "DC-Main"
+vsphere_cluster      = "Cluster-Prod"
+vsphere_datastore    = "DS-NVMe-01"
+vsphere_network      = "VLAN50-AI-K8S"
+vsphere_folder       = "AI-Platform"
+ubuntu_template_name = "ubuntu-26.04-cloudimg-template"
+
+ssh_user             = "opsadmin"
+ssh_public_key       = "ssh-ed25519 AAAA_REPLACE_WITH_YOUR_PUB_KEY opsadmin@mgmt"
+
+node_cidr            = "10.50.10.0/24"
+gateway_ip           = "10.50.10.1"
+dns_servers          = ["10.50.1.10", "10.50.1.11"]
+
+create_mgmt_vm       = true
+control_plane_count  = 1   # 1 на старт, 3 для HA etcd
+cpu_worker_count     = 1   # k8s-infra-01 (БД, MinIO, Grafana, Loki, ArgoCD)

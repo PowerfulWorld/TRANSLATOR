@@ -1,0 +1,114 @@
+# GPU #1 Workload: High-Precision Vision-Language Model for Scanned PDFs, Complex Tables,
+# and Embedded Images (e.g. Qwen2.5-VL-32B-Instruct or Qwen2.5-VL-72B-Instruct-AWQ)
+# Leaves ~30-45 GB VRAM headroom on GPU #1 for Surya/PaddleOCR layout detector + LaMa Inpainting.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-vision-ocr
+  namespace: ai-inference
+  labels:
+    app: vllm-vision-ocr
+    tier: gpu-inference
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vllm-vision-ocr
+  template:
+    metadata:
+      labels:
+        app: vllm-vision-ocr
+        tier: gpu-inference
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+        prometheus.io/path: "/metrics"
+    spec:
+      nodeSelector:
+        accelerator: nvidia-rtx-pro-6000-blackwell
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Equal"
+          value: "present"
+          effect: "NoSchedule"
+      containers:
+        - name: vllm-vision
+          image: vllm/vllm-openai:v0.8.5
+          args:
+            - "--model"
+            - "Qwen/Qwen2.5-VL-32B-Instruct"
+            - "--served-model-name"
+            - "vision-ocr"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8001"
+            - "--max-model-len"
+            - "16384"
+            - "--gpu-memory-utilization"
+            - "0.75"
+            - "--limit-mm-per-prompt"
+            - "image=4"
+            - "--max-num-seqs"
+            - "16"
+            - "--download-dir"
+            - "/models/hf-cache"
+          env:
+            - name: HF_HOME
+              value: "/models/hf-cache"
+          envFrom:
+            - secretRef:
+                name: hf-registry-secret
+          ports:
+            - name: http
+              containerPort: 8001
+          resources:
+            requests:
+              cpu: "6"
+              memory: "32Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "12"
+              memory: "64Gi"
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: models-cache
+              mountPath: /models/hf-cache
+            - name: dshm
+              mountPath: /dev/shm
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            failureThreshold: 60
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            periodSeconds: 15
+      volumes:
+        - name: models-cache
+          persistentVolumeClaim:
+            claimName: pvc-gpu-models-cache
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-vision-ocr
+  namespace: ai-inference
+  labels:
+    app: vllm-vision-ocr
+spec:
+  selector:
+    app: vllm-vision-ocr
+  ports:
+    - name: http
+      port: 8001
+      targetPort: 8001

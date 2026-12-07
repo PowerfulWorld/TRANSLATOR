@@ -1,0 +1,45 @@
+# PersistentVolume bound directly to the bare-metal 4TB PCIe Gen5 NVMe drive
+# so vLLM never re-downloads 40-100 GB model weights across pod restarts.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nvme-gen5-local
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-gpu-models-nvme
+spec:
+  capacity:
+    storage: 2Ti
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: nvme-gen5-local
+  local:
+    path: /mnt/nvme-models/hf-cache
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: accelerator
+              operator: In
+              values:
+                - nvidia-rtx-pro-6000-blackwell
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-gpu-models-cache
+  namespace: ai-inference
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: nvme-gen5-local
+  resources:
+    requests:
+      storage: 2Ti

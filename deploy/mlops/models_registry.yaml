@@ -1,0 +1,51 @@
+# Corporate Model Registry & VRAM Allocation Catalog
+# Hardware target: 2x NVIDIA RTX PRO 6000 Blackwell Workstation (96 GB VRAM each = 192 GB total)
+
+hardware_profile:
+  gpu_model: "NVIDIA RTX PRO 6000 Blackwell Workstation"
+  gpu_count: 2
+  vram_per_gpu_gb: 96
+  total_vram_gb: 192
+  cuda_arch: "sm_120"
+  min_cuda_version: "12.8"
+  min_driver_version: "570"
+
+deployment_profiles:
+  # Recommended Corporate Layout:
+  # GPU 0 -> Primary Translation LLM (High quality + 32k context + continuous batching)
+  # GPU 1 -> Vision-Language OCR + Coordinate Detector + Inpainting
+  split_dual_gpu_recommended:
+    gpu_0_translation:
+      primary_model: "Qwen/Qwen2.5-72B-Instruct-AWQ"
+      alternative_models:
+        - "Qwen/Qwen3-32B-FP8"           # Faster, zero-compromise FP8 precision on Blackwell
+        - "google/gemma-3-27b-it"        # Strong legal/literary RU<->EN prose (check Gemma license!)
+        - "tencent/HY-MT1.5-7B"          # Ultra-fast dedicated MT fallback
+      quantization: "AWQ / FP8"
+      estimated_vram_weights_gb: 42
+      kv_cache_headroom_gb: 44
+      max_model_len: 32768
+      max_num_seqs: 32
+      license: "Apache-2.0 (Qwen)"
+
+    gpu_1_vision_and_layout:
+      vlm_ocr_model: "Qwen/Qwen2.5-VL-32B-Instruct"
+      vlm_alternative: "Qwen/Qwen2.5-VL-72B-Instruct-AWQ"
+      estimated_vlm_vram_gb: 65
+      coordinate_ocr_engine: "Surya OCR + PaddleOCR PP-StructureV3"
+      estimated_layout_ocr_vram_gb: 6
+      inpainting_model: "LaMa (Big-LaMa ONNX/PyTorch)"
+      estimated_inpaint_vram_gb: 2
+
+  # Alternative Ultra-Large Single Model (Tensor Parallelism across both 96 GB GPUs = 192 GB)
+  tensor_parallel_2gpu:
+    model: "Qwen/Qwen3-235B-A22B-Instruct-2507-FP8"
+    tensor_parallel_size: 2
+    estimated_vram_gb: 145
+    notes: "Use only if maximum linguistic reasoning is needed and OCR stays on CPU/Tesseract."
+
+quality_gate_thresholds:
+  max_chatter_leak_rate: 0.0
+  min_tag_preservation_rate: 0.99
+  min_literal_preservation_rate: 1.00
+  max_latency_p95_seconds: 8.0

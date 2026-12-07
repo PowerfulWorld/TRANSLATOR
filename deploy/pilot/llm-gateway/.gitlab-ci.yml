@@ -1,0 +1,59 @@
+stages:
+  - test-and-sast
+  - build
+  - container-scan
+  - gitops
+
+variables:
+  IMAGE_REPO: "192.168.92.60:5050/root/llm-gateway"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+  IMAGE: "$IMAGE_REPO:$IMAGE_TAG"
+
+lint_sast_and_unit_tests:
+  stage: test-and-sast
+  image: python:3.12-slim
+  script:
+    - pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
+    - ruff check app.py tests/
+    - bandit -r app.py -ll
+    - pytest -v
+
+build_with_kaniko:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  needs: ["lint_sast_and_unit_tests"]
+  script:
+    - mkdir -p /kaniko/.docker
+    - echo "{\"auths\":{\"192.168.92.60:5050\":{\"auth\":\"$(printf "%s:%s" "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
+    - /kaniko/executor
+      --context "$CI_PROJECT_DIR"
+      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+      --destination "$IMAGE"
+      --destination "$IMAGE_REPO:v1"
+      --insecure
+      --skip-tls-verify
+
+scan_image_with_trivy:
+  stage: container-scan
+  image:
+    name: aquasec/trivy:0.59.1
+    entrypoint: [""]
+  needs: ["build_with_kaniko"]
+  script:
+    - TRIVY_USERNAME="$CI_REGISTRY_USER" TRIVY_PASSWORD="$CI_REGISTRY_PASSWORD" trivy image --insecure --severity HIGH,CRITICAL --exit-code 0 "$IMAGE"
+
+update_gitops_manifest:
+  stage: gitops
+  image: alpine:3.20
+  needs: ["scan_image_with_trivy"]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - apk add --no-cache git
+    - sed -i "s|192.168.92.60:5050/root/llm-gateway:.*|$IMAGE|g" k8s/llm-gateway-k8s.yaml
+    - git config user.name "GitLab CI"
+    - git config user.email "ci@pilot.local"
+    - git add k8s/llm-gateway-k8s.yaml
+    - git diff --cached --quiet || (git commit -m "chore(gitops): deploy $IMAGE_TAG [skip ci]" && git push "http://oauth2:${GITOPS_TOKEN}@192.168.92.60/root/llm-gateway.git" HEAD:main)

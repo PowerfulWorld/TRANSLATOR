@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+images:
+  - name: registry.corp.local/ai/localtr-api
+    newTag: v1.0.0
+  - name: registry.corp.local/ai/ocr-layout-svc
+    newTag: v1.0.0
+
+patches:
+  - path: vllm-prod-patch.yaml

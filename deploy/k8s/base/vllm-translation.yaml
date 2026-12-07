@@ -1,0 +1,122 @@
+# GPU #0 Workload: Primary High-Precision Translation & Editing LLM on vLLM (continuous batching)
+# Uses 1x NVIDIA RTX PRO 6000 Blackwell 96GB VRAM (e.g. Qwen2.5-72B-Instruct-AWQ or Qwen3-32B-FP8/BF16)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-translation
+  namespace: ai-inference
+  labels:
+    app: vllm-translation
+    tier: gpu-inference
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # Releases exclusive GPU before starting replacement pod
+  selector:
+    matchLabels:
+      app: vllm-translation
+  template:
+    metadata:
+      labels:
+        app: vllm-translation
+        tier: gpu-inference
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      nodeSelector:
+        accelerator: nvidia-rtx-pro-6000-blackwell
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Equal"
+          value: "present"
+          effect: "NoSchedule"
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.8.5
+          args:
+            - "--model"
+            - "Qwen/Qwen2.5-72B-Instruct-AWQ"
+            - "--served-model-name"
+            - "translator-primary"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8000"
+            - "--max-model-len"
+            - "32768"
+            - "--gpu-memory-utilization"
+            - "0.90"
+            - "--enable-prefix-caching"
+            - "--max-num-seqs"
+            - "32"
+            - "--dtype"
+            - "auto"
+            - "--download-dir"
+            - "/models/hf-cache"
+          env:
+            - name: HF_HOME
+              value: "/models/hf-cache"
+            # Set HF_HUB_OFFLINE=1 once weights are mirrored on /mnt/nvme-models/hf-cache
+            - name: HF_HUB_OFFLINE
+              value: "0"
+          envFrom:
+            - secretRef:
+                name: hf-registry-secret
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: "8"
+              memory: "48Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "16"
+              memory: "96Gi"
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: models-cache
+              mountPath: /models/hf-cache
+            - name: dshm
+              mountPath: /dev/shm
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            failureThreshold: 60
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 30
+      volumes:
+        - name: models-cache
+          persistentVolumeClaim:
+            claimName: pvc-gpu-models-cache
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-translation
+  namespace: ai-inference
+  labels:
+    app: vllm-translation
+spec:
+  selector:
+    app: vllm-translation
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

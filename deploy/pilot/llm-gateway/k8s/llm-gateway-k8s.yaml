@@ -1,0 +1,158 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-gateway-api-v1
+  namespace: llm-app
+  labels:
+    app: llm-gateway-api
+    version: v1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-gateway-api
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: llm-gateway-api
+        version: v1
+    spec:
+      nodeSelector:
+        role: app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: api
+          image: 192.168.92.60:5050/root/llm-gateway:v1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: APP_VERSION
+              value: "v1"
+            - name: LLM_URL
+              value: "http://llama-cpu.llm-app.svc.cluster.local:8080/v1/chat/completions"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector.monitoring.svc.cluster.local:4317"
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-gateway-api-v2
+  namespace: llm-app
+  labels:
+    app: llm-gateway-api
+    version: v2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-gateway-api
+      version: v2
+  template:
+    metadata:
+      labels:
+        app: llm-gateway-api
+        version: v2
+    spec:
+      nodeSelector:
+        role: app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: api
+          image: 192.168.92.60:5050/root/llm-gateway:v1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: APP_VERSION
+              value: "v2"
+            - name: LLM_URL
+              value: "http://llama-cpu.llm-app.svc.cluster.local:8080/v1/chat/completions"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector.monitoring.svc.cluster.local:4317"
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-gateway-api
+  namespace: llm-app
+  labels:
+    app: llm-gateway-api
+spec:
+  selector:
+    app: llm-gateway-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: llm-gateway-api
+  namespace: llm-app
+  labels:
+    app: llm-gateway-api
+spec:
+  selector:
+    matchLabels:
+      app: llm-gateway-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

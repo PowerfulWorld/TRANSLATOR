@@ -1,0 +1,14 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-translation
+  namespace: ai-inference
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          env:
+            # Air-gapped production: always serve pre-verified weights from local 4TB NVMe Gen5
+            - name: HF_HUB_OFFLINE
+              value: "1"

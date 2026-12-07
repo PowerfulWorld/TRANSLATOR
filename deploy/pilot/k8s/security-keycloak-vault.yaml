@@ -1,0 +1,73 @@
+# Lab Practice: Keycloak SSO (on infra node) + Zero-Trust NetworkPolicy for PostgreSQL & MinIO
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak-lab
+  namespace: localtr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak-lab
+  template:
+    metadata:
+      labels:
+        app: keycloak-lab
+    spec:
+      nodeSelector:
+        role: infra
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0.7
+          args: ["start-dev"]
+          env:
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: "admin"
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              value: "lab-admin-change-me"
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-lab
+  namespace: localtr
+spec:
+  selector:
+    app: keycloak-lab
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# Strict Zero-Trust: only localtr-api pods may connect to PostgreSQL (5432) and MinIO (9000)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-only-api-to-data
+  namespace: localtr
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["postgres", "minio"]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: localtr-api
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 9000

@@ -1,0 +1,89 @@
+# Cilium Gateway API + L2 LoadBalancer IP Announcement + Internal TLS (cert-manager)
+# No external corporate DNS needed for internal pod traffic; only 1 corporate DNS record
+# (translator.lab.local -> 192.168.92.80) points to the Gateway VIP.
+apiVersion: cilium.io/v2alpha1
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: lab-vip-pool
+spec:
+  blocks:
+    - start: "192.168.92.80"
+      stop: "192.168.92.89"
+---
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: lab-l2-policy
+spec:
+  loadBalancerIPs: true
+  interfaces:
+    - ^eth0$
+    - ^ens.*
+  nodeSelector:
+    matchLabels:
+      role: infra
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: lab-selfsigned-ca
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lab-gateway-tls
+  namespace: localtr
+spec:
+  secretName: lab-gateway-tls
+  dnsNames:
+    - "translator.lab.local"
+    - "grafana.lab.local"
+    - "argocd.lab.local"
+  issuerRef:
+    name: lab-selfsigned-ca
+    kind: ClusterIssuer
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: corp-gateway
+  namespace: localtr
+spec:
+  gatewayClassName: cilium
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "translator.lab.local"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: lab-gateway-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: localtr-route
+  namespace: localtr
+spec:
+  parentRefs:
+    - name: corp-gateway
+      namespace: localtr
+  hostnames:
+    - "translator.lab.local"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      timeouts:
+        request: 900s
+        backendRequest: 900s
+      backendRefs:
+        - name: localtr-api
+          port: 80

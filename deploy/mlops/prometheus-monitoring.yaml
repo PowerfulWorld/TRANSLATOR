@@ -1,0 +1,61 @@
+# Prometheus ServiceMonitor + Alerts for GPU Blackwell Worker, vLLM, and localtr API
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: vllm-inference-monitor
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - ai-inference
+  selector:
+    matchLabels:
+      tier: gpu-inference
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: localtr-mlops-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: gpu-blackwell-health
+      rules:
+        - alert: GpuThermalThrottlingWarning
+          expr: DCGM_FI_DEV_GPU_TEMP > 82
+          for: 3m
+          labels:
+            severity: warning
+          annotations:
+            summary: "NVIDIA RTX PRO 6000 Blackwell temperature > 82C"
+            description: "Check rack airflow and 750R cooling on bare-metal GPU node."
+
+        - alert: GpuVramNearExhaustion
+          expr: (DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE)) > 0.96
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "GPU VRAM utilization above 96%"
+
+    - name: vllm-sla-alerts
+      rules:
+        - alert: VllmRequestQueueBacklog
+          expr: vllm:num_requests_waiting > 20
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM waiting queue exceeds 20 concurrent requests"
+
+        - alert: VllmHighTimeToFirstToken
+          expr: histogram_quantile(0.95, sum(rate(vllm:time_to_first_token_seconds_bucket[5m])) by (le)) > 5
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "vLLM TTFT p95 > 5s — translation responsiveness degraded"
