@@ -10,6 +10,8 @@
 !**/*.tfvars.example
 
 # Secrets, SSH keys, kubeconfigs
+*.local.md
+CREDENTIALS.local.md
 **/*.pem
 **/*.key
 **/*.crt

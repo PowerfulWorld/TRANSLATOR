@@ -2,8 +2,8 @@
 
 > Документ фиксирует фактический ход развёртывания локального **пилотного прототипа будущего продакшена** (VMware Workstation + Ubuntu 26.04.1 LTS + `kubeadm` v1.36 + DevOps/Observability), все встреченные ошибки, их первопричины и проверенные решения. Материал полностью очищен от закрытых данных и может напрямую использоваться при публикации пошагового open-source прототипа в Git и написании статьи для Habr.
 
-**Последнее обновление:** 2026-12-07  
-**Текущий этап:** **Этап 5 (GitLab + Registry + Runner + ArgoCD) развёрнут, код `llm-gateway` запушен в GitLab**; осталось подключить `argocd-app.yaml` и проверить автовыкатку, затем переходим к **Этапу 6** (`Istio + Kiali`).
+**Последнее обновление:** 2026-12-08  
+**Текущий этап:** **Этап 6 (`Istio 1.32.1` + `Kiali v2.34.1`, `mTLS STRICT`, Canary `90/10` через `VirtualService`) развёрнут и проверен**; опционально остался шаг сравнения с Kubernetes `Gateway API (HTTPRoute)`, затем переходим к **Этапу 7** (`Loki + OpenTelemetry + Jaeger` + Chaos-тест). Полная хронология с обоснованием функционала и необходимости каждого этапа вынесена в [`ARCHITECTURE_AND_STAGE_CHRONICLE.md`](ARCHITECTURE_AND_STAGE_CHRONICLE.md).
 
 ---
 
@@ -14,10 +14,10 @@
 | Узел / Образ | IP (`VMnet8`) | Интерфейс | Выделение на старте → Боевой экономный профиль | Статус | Что уже сделано |
 |---|---|---|---|---|---|
 | `ubuntu-26.04-base` | DHCP (эталон) | `ens160` | `2 vCPU / 4 GB` | **Готов (`base-clean`)** | Установлена Ubuntu 26.04.1 LTS Server (minimized), OpenSSH, снят снапшот `base-clean`. |
-| **`mgmt-01`** | `192.168.92.10` | `ens160` | `2 vCPU / 2 GB` → `1–2 vCPU / 2 GB` | **Готова (Этапы 0–5)** | `terraform 1.17.3` (backend S3 + `use_lockfile`), `ansible 13.1.0`, `kubectl 1.36.7`, `helm v4.3.0`. Код `llm-gateway` запушен в GitLab. |
+| **`mgmt-01`** | `192.168.92.10` | `ens160` | `2 vCPU / 2 GB` → `1–2 vCPU / 2 GB` | **Готова (Этапы 0–6)** | `terraform 1.17.3` (backend S3 + `use_lockfile`), `ansible 13.1.0`, `kubectl 1.36.7`, `helm v4.3.0`, **`istioctl 1.32.1`**. |
 | **`k8s-cp-01`** | `192.168.92.21` | `ens160` | `2 vCPU / 4 GB` → `2 vCPU / 4 GB` | **Ready (Control Plane `v1.36.7`)** | `kubeadm init`, `etcd`, `apiserver`, `CoreDNS`, `Calico`, `MetalLB`, `containerd certs.d`. |
-| **`k8s-infra-01`** | `192.168.92.31` | `ens160` | `4 vCPU / 8–10 GB` | **Ready (`role=infra`, Этапы 0–5)** | S3 `pgsty/silo` (`.85`), `Prometheus` + `Grafana` (`.81`) + `Alertmanager`, **`ArgoCD`** (`.82`), `containerd certs.d`. |
-| **`k8s-worker-01`** | `192.168.92.50` | `ens160` | `4 vCPU / 8 GB` | **Ready (`role=app`, Этапы 0–5)** | Запущена CPU LLM **`llama-cpu`** (`Qwen2.5-0.5B-Instruct`, `~110 tok/s`) из S3, `containerd certs.d`. |
+| **`k8s-infra-01`** | `192.168.92.31` | `ens160` | `4 vCPU / 8–10 GB` | **Ready (`role=infra`, Этапы 0–6)** | S3 `pgsty/silo` (`.85`), `Prometheus` + `Grafana` (`.81`) + `Alertmanager`, `ArgoCD` (`.82`), **`Istio 1.32.1`** (`istiod` + `ingressgateway` `.80`), **`Kiali v2.34.1`** (`.83:20001`). |
+| **`k8s-worker-01`** | `192.168.92.50` | `ens160` | `4 vCPU / 8 GB` | **Ready (`role=app`, Этапы 0–6)** | **`llama-cpu`** (`2/2` с Envoy), **`llm-gateway-api-v1` / `v2`** (`2/2` с Envoy), `containerd certs.d`. |
 | **`devops-01`** | `192.168.92.60` | `ens160` | `4 vCPU / 8 GB` | **Готова (Этап 5)** | `Docker 29.1.3`, **GitLab CE `17.8.1`** (`:80`), **Container Registry** (`:5050`), **GitLab Runner `19.6.2`** (`docker` executor). |
 
 ### Карта следующих этапов
@@ -28,8 +28,8 @@
 - [x] **Этап 3:** `Prometheus + Grafana + Alertmanager` (`kube-prometheus-stack-94.5.0`) на `k8s-infra-01` (`192.168.92.81`)
 - [x] **Этап 4:** CPU LLM `llama-cpu` из S3 + создан DevSecOps-проект [`pilot/llm-gateway/`](../llm-gateway/app.py) (`FastAPI`, `pytest`, `ruff`, `bandit`, `Kaniko`, `Trivy`, `ArgoCD`)
 - [x] **Этап 5a:** `GitLab CE` + `Registry` + `Runner` на `devops-01`, `containerd 2.2.2 certs.d` на нодах, `ArgoCD` (`192.168.92.82`) на `k8s-infra-01`, первый `git push` в GitLab
-- [ ] **Этап 5b:** Применить `argocd-app.yaml` и проверить зелёный CI/CD + автодеплой `llm-gateway-api` в кластер
-- [ ] **Этап 6:** `Istio Service Mesh` (`mTLS STRICT`, Canary `90/10`) + `Kiali`
+- [x] **Этап 5b:** Применить `argocd-app.yaml`, исправить кэш `ArgoCD ↔ Calico` (`argocd-cm`) и проверить зелёный CI/CD + e2e `llm-gateway-api -> llama-cpu` (`166 ms`, `trace_id`)
+- [x] **Этап 6:** `Istio 1.32.1 Service Mesh` (`2/2` sidecar, `mTLS STRICT` + `portLevelMtls`, `AuthorizationPolicy`, Canary `90/10` `29 v1 / 1 v2` на `.80`) + `Kiali v2.34.1` (`.83:20001`) *(опционально: Шаг 6.4 — сравнение с Kubernetes Gateway API)*
 - [ ] **Этап 7:** `Loki + OpenTelemetry + Jaeger` + chaos-тест выключением `k8s-worker-01`
 
 ---
@@ -43,7 +43,7 @@
 - **Причина:** политика выполнения скриптов по умолчанию (`Restricted`) блокирует локальные `.ps1` файлы.
 - **Решение:** запускать с явным обходом политики только для текущего процесса:
   ```powershell
-  powershell -ExecutionPolicy Bypass -File .\deploy\pilot\vmware\new_base_vm.ps1
+  powershell -ExecutionPolicy Bypass -File c:\GEM\deploy\pilot\vmware\new_base_vm.ps1
   ```
 
 ### Ошибка 2. Совместимость VMware Workstation с WSL2 / Hyper-V
@@ -157,6 +157,30 @@
 - **Симптом (Этап 5, `devops-01`):** после `sudo usermod -aG docker opsadmin` вызов `newgrp docker` завершается `command not found`, а `docker compose up -d` получает `permission denied` к `/var/run/docker.sock`.
 - **Причина:** в минимальном образе Ubuntu Server нет утилиты `newgrp`, а новая группа применяется только при новой login/SSH-сессии.
 - **Решение:** запускать через `sudo docker ...` в текущей сессии или переподключиться по SSH.
+
+### Ошибка 20. `0 jobs` (`yaml invalid`) в GitLab CI из-за двоеточия с пробелом в `script:`
+- **Симптом (Этап 5, первый push `llm-gateway`):** GitLab отклонил пайплайн с `Unable to create pipeline: jobs:update_gitops_manifest:script config should be a string or a nested array of strings`.
+- **Причина:** в YAML-элементе списка без кавычек содержалось двоеточие с пробелом (`chore(gitops): deploy ...`). Парсер YAML воспринял строку не как текст команды, а как объект `dict` (`ключ: значение`).
+- **Решение:** обернуть многострочные/сложные команды в YAML literal block **`- |`** (и добавить `python -m pytest -v`). После исправления (коммит `87dcd74f`) все 4 джобы (`lint_sast_and_unit_tests`, `build_with_kaniko`, `scan_image_with_trivy`, `update_gitops_manifest`) отработали со статусом `success`, а шаг `gitops` автоматически закоммитил тег образа с `[skip ci]`.
+
+### Ошибка 21. Зависание `scp` с Windows PowerShell при копировании файлов в `mgmt-01`
+- **Симптом (Этап 5b):** копирование `scp c:\GEM\...\file opsadmin@192.168.92.10:...` зависает и не завершается (особенно при вставке нескольких команд подряд).
+- **Причина:** современный OpenSSH `scp` на Windows использует режим SFTP по умолчанию и/или интерактивный запрос/буферизацию при пакетной вставке.
+- **Решение:** использовать legacy-режим одной командой (`scp -O ...`) или создавать конфиги напрямую по SSH через `cat <<'EOF'`.
+
+### Ошибка 22. `ArgoCD v3.6.4` ↔ `Calico v3.33.1`: `failed to load initial state of resource Profile.projectcalico.org`
+- **Симптом (Этап 5b, `argocd-app.yaml`):** `Application llm-app` застревает в `SYNC STATUS: Unknown` с `ComparisonError`: `failed to sync cluster https://10.96.0.1:443: failed to load initial state of resource Profile.projectcalico.org: failed to list resources: the server could not find the requested resource`, при том что `calico-apiserver` и `APIService v3.projectcalico.org` работают (`True`).
+- **Причина:** контроллер ArgoCD при построении общего кэша кластера пытается сделать `LIST/WATCH` по всем обнаруженным API-группам и падает на виртуальном ресурсе `Profile.projectcalico.org`.
+- **Решение:** **добавить** группы `projectcalico.org` и `crd.projectcalico.org` (`kinds: ["*"]`) в конец существующего `resource.exclusions` внутри `ConfigMap argocd-cm` (сохраняя встроенные исключения чарта) и перезапустить `argocd-application-controller-0`. После перезапуска контроллер логирует `Cluster successfully synced` (`379 ms`); чтобы не ждать периодического цикла `timeout.reconciliation: 120s`, сразу выполнить принудительное обновление `kubectl -n argocd annotate application llm-app argocd.argoproj.io/refresh=hard --overwrite`.
+
+### Ошибка 23. Расхождение версий Istio для K8s `v1.36.7` и предупреждение Calico `bpfConnectTimeLoadBalancing=TCP`
+- **Симптом (Этап 6.1):** в старом черновике роадмапа стоял `Istio 1.24.2`, а при `istioctl install` вышло предупреждение `detected Calico CNI with 'bpfConnectTimeLoadBalancing=TCP'`.
+- **Причина:** Kubernetes `v1.36.7` требует актуальной ветки **`Istio 1.32.1`** (официально поддерживает K8s `1.33–1.37`), а `Calico v3.33.1` заполняет `bpfConnectTimeLoadBalancing: TCP` в `FelixConfiguration` даже при `dataplane=Iptables` и `bpfEnabled: false`.
+- **Решение:** ставить `Istio 1.32.1` (через `curl -4` и `IstioOperator` YAML с `nodeSelector.role=infra`) и выставить `kubectl patch felixconfiguration default --type merge -p '{"spec":{"bpfConnectTimeLoadBalancing":"Disabled"}}'`.
+
+### Ошибка 24. Пустые метрики Envoy в Kiali (`release: istio` ≠ `release: monitoring`) и скрап Prometheus при `STRICT mTLS`
+- **Симптом/риск (Этап 6.2–6.3):** стандартный `samples/addons/extras/prometheus-operator.yaml` создаёт `PodMonitor` с меткой `release: istio`, тогда как `kube-prometheus-stack` имеет `podMonitorSelector: {matchLabels: {release: monitoring}}`. Кроме того, Prometheus в `monitoring` работает без Envoy sidecar, поэтому чистый `STRICT mTLS` в `llm-app` ломает сбор `/metrics` на порту `8000` у `llm-gateway-api`, а сокращение `authz` в `kubectl get ... authz` не распознаётся (`authorizationpolicies`).
+- **Решение:** подменить `release: istio` → `release: monitoring` в `prometheus-operator.yaml`, в `ConfigMap kiali` прописать `http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090`, а для `llm-gateway-api` добавить второй `PeerAuthentication` с `portLevelMtls: 8000: mode: PERMISSIVE` (оставив весь трафик к `llama-cpu` в `STRICT` + `AuthorizationPolicy`).
 
 ### Уточнение по безопасности: `sudo chmod 440 /etc/sudoers.d/90-opsadmin`
 - Это права доступа **на сам файл конфигурации** на диске (`r--r-----` для `root:root`), а не права пользователя в системе.
