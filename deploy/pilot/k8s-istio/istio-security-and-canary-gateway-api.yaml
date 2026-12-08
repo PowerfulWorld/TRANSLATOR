@@ -1,0 +1,98 @@
+# Istio Service Mesh Security (STRICT mTLS + AuthorizationPolicy)
+# and Kubernetes Gateway API v1.7.0 Canary Routing (90% v1 / 10% v2)
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default-strict-mtls
+  namespace: llm-app
+spec:
+  mtls:
+    mode: STRICT
+---
+# Allow Prometheus (outside Envoy mesh) to scrape /metrics on port 8000
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: llm-gateway-api-metrics-permissive
+  namespace: llm-app
+spec:
+  selector:
+    matchLabels:
+      app: llm-gateway-api
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    8000:
+      mode: PERMISSIVE
+---
+# Zero-Trust L7 policy: only llm-gateway-api SA may call llama-cpu
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-only-gateway-to-llama
+  namespace: llm-app
+spec:
+  selector:
+    matchLabels:
+      app: llama-cpu
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/llm-app/sa/default"]
+---
+# Pin istio-managed Gateway pod to k8s-infra-01 (role=infra) for chaos resilience
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-infra-params
+  namespace: istio-system
+data:
+  deployment: |
+    spec:
+      template:
+        spec:
+          nodeSelector:
+            role: infra
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: k8s-llm-gateway
+  namespace: istio-system
+spec:
+  gatewayClassName: istio
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: gateway-infra-params
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: llm-gateway-canary
+  namespace: llm-app
+spec:
+  parentRefs:
+    - name: k8s-llm-gateway
+      namespace: istio-system
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: llm-gateway-api-v1
+          port: 80
+          weight: 90
+        - name: llm-gateway-api-v2
+          port: 80
+          weight: 10

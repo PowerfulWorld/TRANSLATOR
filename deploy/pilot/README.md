@@ -17,6 +17,7 @@
 1. **Основной пошаговый практикум (`kubeadm` v1.36 + `Calico` + `Istio` + `OTel/Jaeger/Loki`):**
    - [`scope1-iac/`](scope1-iac/terraform/main.tf) — **Скоуп 1**: Terraform (с заделом под миграцию `tfstate` в S3 MinIO), [`bootstrap-mgmt.sh`](scope1-iac/bootstrap-mgmt.sh) и Ansible [`playbook-01-kubeadm-prep.yml`](scope1-iac/ansible/playbook-01-kubeadm-prep.yml).
    - [`llm-gateway/`](llm-gateway/app.py) — DevSecOps-микросервис (FastAPI, `pytest`, `ruff`, `bandit`, non-root `Dockerfile`, `.gitlab-ci.yml` с `Kaniko`/`Trivy` и [`argocd-app.yaml`](llm-gateway/argocd-app.yaml)).
+   - [`k8s-istio/`](k8s-istio/istio-security-and-canary-gateway-api.yaml) — манифесты Service Mesh (`PeerAuthentication STRICT`, `AuthorizationPolicy`, `Gateway` + `HTTPRoute` Canary 90/10, `Telemetry`) и стека наблюдаемости (`OTel Collector`, `Grafana Loki + Jaeger`).
    - [`exercises/KUBEADM_ISTIO_FULL_ROADMAP.md`](exercises/KUBEADM_ISTIO_FULL_ROADMAP.md) — **полное пошаговое мастер-руководство** от настройки сети и `kubeadm` до Istio Service Mesh, GitLab/ArgoCD GitOps и сквозной трассировки.
 2. **Альтернативный быстрый трек (`RKE2` + `Cilium Gateway API`):**
    - [`ansible/`](ansible/inventory.lab.ini) + [`k8s/`](k8s/gateway-api-cilium-l2.yaml) + [`exercises/PRACTICE_RUNBOOK.md`](exercises/PRACTICE_RUNBOOK.md) — полностью автоматизированная сборка RKE2 + Cilium eBPF (ближе к боевому `deploy/iac/`).

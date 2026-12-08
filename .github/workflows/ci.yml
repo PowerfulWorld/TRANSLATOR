@@ -21,7 +21,7 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: ruff check app.py tests/
       - run: bandit -r app.py -ll
-      - run: pytest -v
+      - run: python -m pytest -v
 
   localtr-core-tests:
     name: LocalTranslator Unit & Document Fidelity Tests

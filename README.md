@@ -209,6 +209,14 @@ $env:LOCALTR_MODEL = "C:\models\gemma-3-12b-it-Q4_K_M.gguf"
 
 ---
 
+## Инфраструктура, Kubernetes и DevSecOps-стенд (`deploy/`)
+
+В каталоге [`deploy/`](deploy/README.md) вокруг сервиса собран инфраструктурный полигон:
+- **IaC и гибридный вход:** Terraform + Ansible для Yandex Cloud (`WireGuard`, Nginx, Let's Encrypt) и VMware (`kubeadm` / `RKE2`), S3-бэкапы и секреты — [`deploy/README.md`](deploy/README.md).
+- **Полный пилот (Этапы 0–7):** кластер Kubernetes (`kubeadm v1.36.7`, `Calico`, `MetalLB`), `GitLab CI` (`ruff`, `bandit`, `pytest` → `Kaniko` → `Trivy`) + `ArgoCD`, `Istio Service Mesh` (`mTLS STRICT`, `Kiali`, `Gateway API`, Canary `90/10`) и наблюдаемость (`Prometheus`, `Grafana`, `Loki`, `Promtail`, `OpenTelemetry`, `Jaeger`) — [`deploy/pilot/README.md`](deploy/pilot/README.md) и [`хронология этапов`](deploy/pilot/docs/ARCHITECTURE_AND_STAGE_CHRONICLE.md).
+
+---
+
 ## Лицензии
 
 Состав стороннего ПО и лицензии — [docs/LICENSES.md](docs/LICENSES.md).

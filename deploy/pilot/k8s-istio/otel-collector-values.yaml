@@ -1,0 +1,32 @@
+# Helm values for opentelemetry/opentelemetry-collector (chart 0.184.3 / appVersion 0.166.0)
+# Usage:
+#   helm upgrade --install otel-collector open-telemetry/opentelemetry-collector \
+#     -n monitoring -f otel-collector-values.yaml
+mode: deployment
+fullnameOverride: otel-collector
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+nodeSelector:
+  role: infra
+
+resources:
+  limits:
+    cpu: "250m"
+    memory: "256Mi"
+  requests:
+    cpu: "50m"
+    memory: "128Mi"
+
+config:
+  exporters:
+    otlp_grpc:
+      endpoint: jaeger-collector.istio-system.svc.cluster.local:4317
+      tls:
+        insecure: true
+  service:
+    pipelines:
+      traces:
+        exporters:
+          - otlp_grpc
