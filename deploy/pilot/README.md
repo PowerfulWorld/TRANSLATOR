@@ -24,7 +24,8 @@
 ## Общие файлы
 
 - [`docs/LAB_PROJECT_AND_FEASIBILITY.md`](docs/LAB_PROJECT_AND_FEASIBILITY.md) — описание проекта-полигона и обоснование целесообразности.
-- [`docs/ARCHITECTURE_AND_STAGE_CHRONICLE.md`](docs/ARCHITECTURE_AND_STAGE_CHRONICLE.md) — **полная хронология этапов (0–6.3)**: что сделано, функционал и зачем каждый этап нужен в проекте + карта IP/портов.
+- [`docs/ARCHITECTURE_AND_STAGE_CHRONICLE.md`](docs/ARCHITECTURE_AND_STAGE_CHRONICLE.md) — **полная хронология этапов (0–7)**: что сделано, функционал и зачем каждый этап нужен в проекте + карта IP/портов.
+- [`docs/PLATFORM_CHEATSHEET_AND_METRICS.md`](docs/PLATFORM_CHEATSHEET_AND_METRICS.md) — **шпаргалка-справочник**: все сервисы слой за слоем, ключевые команды и главные метрики PromQL / LogQL.
 - [`docs/LAB_PROGRESS_AND_TROUBLESHOOTING.md`](docs/LAB_PROGRESS_AND_TROUBLESHOOTING.md) — живой журнал прогресса, все встреченные ошибки («грабли») и исправленная шпаргалка для оставшихся клонов.
 - [`docs/GIT_AND_HABR_PUBLISHING_PLAN.md`](docs/GIT_AND_HABR_PUBLISHING_PLAN.md) — пошаговый план публикации в публичный Git (теги `step-00`–`step-07`), матрица галочек установщика Ubuntu 26.04.1 и структура статьи для Habr.
 - [`.gitignore.example`](.gitignore.example) — шаблон `.gitignore` для публичного учебного репозитория.

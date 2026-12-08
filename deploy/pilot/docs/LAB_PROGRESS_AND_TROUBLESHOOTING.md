@@ -3,7 +3,7 @@
 > Документ фиксирует фактический ход развёртывания локального **пилотного прототипа будущего продакшена** (VMware Workstation + Ubuntu 26.04.1 LTS + `kubeadm` v1.36 + DevOps/Observability), все встреченные ошибки, их первопричины и проверенные решения. Материал полностью очищен от закрытых данных и может напрямую использоваться при публикации пошагового open-source прототипа в Git и написании статьи для Habr.
 
 **Последнее обновление:** 2026-12-08  
-**Текущий этап:** **Этап 6 (`Istio 1.32.1` + `Kiali v2.34.1`, `mTLS STRICT`, Canary `90/10` через `VirtualService`) развёрнут и проверен**; опционально остался шаг сравнения с Kubernetes `Gateway API (HTTPRoute)`, затем переходим к **Этапу 7** (`Loki + OpenTelemetry + Jaeger` + Chaos-тест). Полная хронология с обоснованием функционала и необходимости каждого этапа вынесена в [`ARCHITECTURE_AND_STAGE_CHRONICLE.md`](ARCHITECTURE_AND_STAGE_CHRONICLE.md).
+**Текущий этап:** **Весь базовый 7-этапный цикл пилота (`Этапы 0–7`) полностью завершён и проверен Chaos-тестом!** Работают `Istio 1.32.1`, `Kubernetes Gateway API v1.7.0`, `Kiali`, `Prometheus/Grafana/Alertmanager`, `Jaeger + OTel Collector`, `Loki + Promtail`, `GitLab CI + ArgoCD`, S3 `pgsty/silo` и `llama-cpu`. Полная хронология — в [`ARCHITECTURE_AND_STAGE_CHRONICLE.md`](ARCHITECTURE_AND_STAGE_CHRONICLE.md). Далее — опциональные модули **Этапа 8+** (`Kustomize`, `Argo Rollouts`, `RabbitMQ/Kafka`, `VictoriaMetrics`, `Vault`, `Kyverno`, `Velero`).
 
 ---
 
@@ -16,8 +16,8 @@
 | `ubuntu-26.04-base` | DHCP (эталон) | `ens160` | `2 vCPU / 4 GB` | **Готов (`base-clean`)** | Установлена Ubuntu 26.04.1 LTS Server (minimized), OpenSSH, снят снапшот `base-clean`. |
 | **`mgmt-01`** | `192.168.92.10` | `ens160` | `2 vCPU / 2 GB` → `1–2 vCPU / 2 GB` | **Готова (Этапы 0–6)** | `terraform 1.17.3` (backend S3 + `use_lockfile`), `ansible 13.1.0`, `kubectl 1.36.7`, `helm v4.3.0`, **`istioctl 1.32.1`**. |
 | **`k8s-cp-01`** | `192.168.92.21` | `ens160` | `2 vCPU / 4 GB` → `2 vCPU / 4 GB` | **Ready (Control Plane `v1.36.7`)** | `kubeadm init`, `etcd`, `apiserver`, `CoreDNS`, `Calico`, `MetalLB`, `containerd certs.d`. |
-| **`k8s-infra-01`** | `192.168.92.31` | `ens160` | `4 vCPU / 8–10 GB` | **Ready (`role=infra`, Этапы 0–6)** | S3 `pgsty/silo` (`.85`), `Prometheus` + `Grafana` (`.81`) + `Alertmanager`, `ArgoCD` (`.82`), **`Istio 1.32.1`** (`istiod` + `ingressgateway` `.80`), **`Kiali v2.34.1`** (`.83:20001`). |
-| **`k8s-worker-01`** | `192.168.92.50` | `ens160` | `4 vCPU / 8 GB` | **Ready (`role=app`, Этапы 0–6)** | **`llama-cpu`** (`2/2` с Envoy), **`llm-gateway-api-v1` / `v2`** (`2/2` с Envoy), `containerd certs.d`. |
+| **`k8s-infra-01`** | `192.168.92.31` | `ens160` | `4 vCPU / 8–10 GB` | **Ready (`role=infra`, Этапы 0–7)** | S3 `pgsty/silo` (`.85`), `Prometheus` + `Grafana` (`.81`) + `Alertmanager`, `ArgoCD` (`.82`), `Istio 1.32.1` (`istiod`, `.80`, `k8s-llm-gateway-istio` `.84`), `Kiali v2.34.1` (`.83:20001`), **`Jaeger 2.17.0`** (`.86/jaeger`), **`OTel Collector 0.166.0`**, **`Loki 3.6.11`**. |
+| **`k8s-worker-01`** | `192.168.92.50` | `ens160` | `4 vCPU / 8 GB` | **Ready (`role=app`, Этапы 0–7)** | `llama-cpu` (`2/2` с Envoy), `llm-gateway-api-v1` / `v2` (`2/2` с Envoy), `Promtail` (`DaemonSet`), пережил Chaos-тест и автовосстановление. |
 | **`devops-01`** | `192.168.92.60` | `ens160` | `4 vCPU / 8 GB` | **Готова (Этап 5)** | `Docker 29.1.3`, **GitLab CE `17.8.1`** (`:80`), **Container Registry** (`:5050`), **GitLab Runner `19.6.2`** (`docker` executor). |
 
 ### Карта следующих этапов
@@ -29,8 +29,8 @@
 - [x] **Этап 4:** CPU LLM `llama-cpu` из S3 + создан DevSecOps-проект [`pilot/llm-gateway/`](../llm-gateway/app.py) (`FastAPI`, `pytest`, `ruff`, `bandit`, `Kaniko`, `Trivy`, `ArgoCD`)
 - [x] **Этап 5a:** `GitLab CE` + `Registry` + `Runner` на `devops-01`, `containerd 2.2.2 certs.d` на нодах, `ArgoCD` (`192.168.92.82`) на `k8s-infra-01`, первый `git push` в GitLab
 - [x] **Этап 5b:** Применить `argocd-app.yaml`, исправить кэш `ArgoCD ↔ Calico` (`argocd-cm`) и проверить зелёный CI/CD + e2e `llm-gateway-api -> llama-cpu` (`166 ms`, `trace_id`)
-- [x] **Этап 6:** `Istio 1.32.1 Service Mesh` (`2/2` sidecar, `mTLS STRICT` + `portLevelMtls`, `AuthorizationPolicy`, Canary `90/10` `29 v1 / 1 v2` на `.80`) + `Kiali v2.34.1` (`.83:20001`) *(опционально: Шаг 6.4 — сравнение с Kubernetes Gateway API)*
-- [ ] **Этап 7:** `Loki + OpenTelemetry + Jaeger` + chaos-тест выключением `k8s-worker-01`
+- [x] **Этап 6:** `Istio 1.32.1 Service Mesh` (`2/2` sidecar, `mTLS STRICT` + `portLevelMtls`, `AuthorizationPolicy`, Canary `90/10` на `VirtualService` `.80` и на **Kubernetes Gateway API `v1.7.0` `.84`**: `27 v1 / 3 v2`, `87–129 ms`) + `Kiali v2.34.1` (`.83:20001`)
+- [x] **Этап 7:** `Jaeger 2.17.0` (`.86/jaeger`), `OTel Collector 0.166.0` + `Istio Telemetry`, `Loki 3.6.11` + `Promtail 6.17.1`, интеграция `Grafana ↔ Loki ↔ Jaeger` по `trace_id`, Chaos-тест выключением `k8s-worker-01` и перенос `loki-0` + `k8s-llm-gateway-istio` на `k8s-infra-01` (`138 ms` после восстановления)
 
 ---
 
@@ -181,6 +181,21 @@
 ### Ошибка 24. Пустые метрики Envoy в Kiali (`release: istio` ≠ `release: monitoring`) и скрап Prometheus при `STRICT mTLS`
 - **Симптом/риск (Этап 6.2–6.3):** стандартный `samples/addons/extras/prometheus-operator.yaml` создаёт `PodMonitor` с меткой `release: istio`, тогда как `kube-prometheus-stack` имеет `podMonitorSelector: {matchLabels: {release: monitoring}}`. Кроме того, Prometheus в `monitoring` работает без Envoy sidecar, поэтому чистый `STRICT mTLS` в `llm-app` ломает сбор `/metrics` на порту `8000` у `llm-gateway-api`, а сокращение `authz` в `kubectl get ... authz` не распознаётся (`authorizationpolicies`).
 - **Решение:** подменить `release: istio` → `release: monitoring` в `prometheus-operator.yaml`, в `ConfigMap kiali` прописать `http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090`, а для `llm-gateway-api` добавить второй `PeerAuthentication` с `portLevelMtls: 8000: mode: PERMISSIVE` (оставив весь трафик к `llama-cpu` в `STRICT` + `AuthorizationPolicy`).
+
+### Ошибка 25. `404 Not Found` при открытии `http://192.168.92.86` (Jaeger из аддона Istio)
+- **Симптом (Этап 7.1):** `jaeger` поднят и `Service/tracing` получил IP `.86`, но обращение в корень `/` отдаёт `404`.
+- **Причина:** в `ConfigMap jaeger` аддона `Istio 1.32` для `jaeger_query` прописан `base_path: /jaeger`.
+- **Решение:** открывать **`http://192.168.92.86/jaeger`**, а при добавлении `Jaeger` в `Grafana` (`ConfigMap grafana-loki-jaeger-datasources`) обязательно указывать `url: http://tracing.istio-system.svc.cluster.local:80/jaeger`.
+
+### Ошибка 26. Специфика чарта `opentelemetry-collector-0.184.3` (`appVersion 0.166.0`)
+- **Причины и решения (Этап 7.1):**
+  1. У чарта по умолчанию пустой `image.repository` и дефолтный экспорт в `debug`, поэтому нужно явно задать `otel/opentelemetry-collector-contrib`, `fullnameOverride: otel-collector` (иначе имя сервиса расходится с `OTEL_EXPORTER_OTLP_ENDPOINT`) и явные `resources.limits.memory` для `memory_limiter`.
+  2. Начиная с `OTel Collector 0.144+`, gRPC-экспортер `otlp` переименован в **`otlp_grpc`**.
+
+### Ошибка 27. Скрытое размещение `loki-0` и `k8s-llm-gateway-istio` на `k8s-worker-01`, пойманное Chaos-тестом
+- **Симптом (Этап 7.3):** при выключении `k8s-worker-01` контрольный контур на `k8s-infra-01` выжил (`Grafana`, `ArgoCD`, `Kiali`, `Jaeger` отвечали `200`/`302`), но `loki-0` и `k8s-llm-gateway-istio` оказались на `k8s-worker-01`, а вход `.84` ушёл в `Connection timed out`.
+- **Причина:** в `samples/addons/loki.yaml` перед `serviceAccountName: loki` было **6 пробелов** (а не 8), поэтому прежний `sed` не добавил `nodeSelector`, и `local-path` PVC `storage-loki-0` привязался к `k8s-worker-01`; а `Gateway k8s-llm-gateway` не имел `infrastructure.parametersRef`.
+- **Решение:** удалить `sts/loki` и `pvc/storage-loki-0` и пересоздать с `sed` на 6 пробелов, а для `Gateway` добавить `spec.infrastructure.parametersRef` на `ConfigMap gateway-infra-params` (`nodeSelector: role: infra`). Оба пода переехали на `k8s-infra-01`.
 
 ### Уточнение по безопасности: `sudo chmod 440 /etc/sudoers.d/90-opsadmin`
 - Это права доступа **на сам файл конфигурации** на диске (`r--r-----` для `root:root`), а не права пользователя в системе.
